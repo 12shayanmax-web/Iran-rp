@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#101820" />
+    <meta name="description" content="Living City — یک شهر برای زندگی، گشت‌وگذار و ارتباط با دیگران" />
+    <title>Living City</title>
+  </head>
+  <body>
+    <div id="app">
+      <div id="world" aria-hidden="true"></div>
+      <div class="vignette" aria-hidden="true"></div>
+      <header class="topline">
+        <div class="brand"><span class="brand-mark">LC</span><span>LIVING <b>CITY</b><small>ONLINE WORLD</small></span></div>
+        <div class="session"><i></i><span>جهان آماده‌ی ورود</span><b>نسخه آزمایشی</b></div>
+      </header>
+      <main class="menu-layout">
+        <section class="menu-panel">
+          <div class="eyebrow"><span></span> یک شهر، هزار داستان</div>
+          <h1>زندگی<br /><em>از اینجا</em> شروع می‌شه</h1>
+          <p class="intro">بگرد، آدم‌های تازه ببین، خانه‌ی خودت رو بساز و داستانت رو توی شهر شکل بده</p>
+          <nav class="game-menu" aria-label="منوی اصلی">
+            <button class="menu-item primary" data-action="play"><span class="item-icon">▶</span><span><b>ورود به شهر</b><small>شروع ماجراجویی اجتماعی</small></span><kbd>ENTER</kbd></button>
+            <button class="menu-item" data-action="character"><span class="item-icon">◇</span><span><b>شخصیت من</b><small>ظاهر و هویت بازیکن</small></span><span class="chevron">‹</span></button>
+            <button class="menu-item" data-action="social"><span class="item-icon">◎</span><span><b>اجتماعی</b><small>دوستان و ارتباط‌ها</small></span><span class="chevron">‹</span></button>
+            <button class="menu-item" data-action="settings"><span class="item-icon">⚙</span><span><b>تنظیمات</b><small>گرافیک و کنترل‌ها</small></span><span class="chevron">‹</span></button>
+          </nav>
+          <div class="menu-foot"><span>© LIVING CITY</span><span>ساخته‌شده برای دورهمی</span></div>
+        </section>
+        <aside class="player-card">
+          <div class="avatar"><span>?</span><i></i></div>
+          <div class="player-info"><small>بازیکن</small><strong>مسافر شهر</strong><span>سطح ۰ <b>•</b> تازه‌وارد</span></div>
+          <div class="player-divider"></div>
+          <div class="stat"><span>وضعیت اتصال</span><b><i></i> آفلاین</b></div>
+          <div class="stat"><span>محل فعلی</span><b>مرکز شهر</b></div>
+        </aside>
+      </main>
+      <footer class="bottomline"><span>WASD <small>حرکت</small></span><span> MOUSE <small>نگاه</small></span><span>ESC <small>منو</small></span><span class="build">LIVING CITY <b>PRE-ALPHA 0.1</b></span></footer>
+      <div class="modal-backdrop" id="modal" hidden>
+        <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+          <button class="modal-close" aria-label="بستن">×</button>
+          <div class="eyebrow"><span></span> LIVING CITY</div>
+          <h2 id="modal-title"></h2>
+          <div id="modal-content"></div>
+        </section>
+      </div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
