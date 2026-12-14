@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "node --import tsx scripts/dev.ts",
     "build": "vite build",
-    "start": "wrangler dev",
+    "start": "npm run start:render",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --import tsx --test tests/*.test.ts",
     "check": "npm run typecheck && npm test && node --import tsx scripts/smoke-production.ts && wrangler deploy --dry-run --outdir /tmp/openrp-dryrun",
@@ -21,7 +21,9 @@
     "chatlogs": "node --import tsx scripts/observe.ts chat --url http://localhost:8787",
     "deploy": "npm run build && wrangler deploy",
     "cf-typegen": "wrangler types --include-runtime false && prettier --write worker-configuration.d.ts",
-    "pretest": "npm run build"
+    "pretest": "npm run build",
+    "start:render": "node --experimental-sqlite --import tsx server/render.ts",
+    "start:worker": "wrangler dev"
   },
   "dependencies": {
     "@fontsource/barlow": "^5.3.0",

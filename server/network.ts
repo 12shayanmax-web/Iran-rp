@@ -1,5 +1,8 @@
 /** Workers ingress supplies the authoritative visitor address. */
-export const clientIP = (request: Request): string => request.headers.get('CF-Connecting-IP') ?? 'unknown';
+export const clientIP = (request: Request): string =>
+  request.headers.get('CF-Connecting-IP') ??
+  request.headers.get('X-Forwarded-For')?.split(',')[0]?.trim() ??
+  'unknown';
 
 /** Limits connection churn, never the number of joined residents. */
 export class JoinRate {

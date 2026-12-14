@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: iran-rp
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm run start:render
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: 22.12.0
+      - key: SERVER_NAME
+        value: Iran RP | Union District
+      - key: DATABASE_PATH
+        value: ./data/iran-rp.sqlite

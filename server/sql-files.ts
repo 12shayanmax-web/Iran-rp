@@ -2,7 +2,7 @@ import type { LogFiles } from './storage.ts';
 
 export interface SqlStorage {
   sql: {
-    exec<T extends Record<string, string | number | ArrayBuffer | null>>(
+    exec<T extends Record<string, string | number | ArrayBuffer | Uint8Array | null>>(
       query: string,
       ...bindings: (string | number | Uint8Array)[]
     ): Iterable<T> & { toArray(): T[]; one(): T };
@@ -32,14 +32,14 @@ export class SqlFiles implements LogFiles {
   }
   async range(name: string, start: number, length: number) {
     const out = new Uint8Array(length);
-    for (const row of this.storage.sql.exec<{ offset: number; data: ArrayBuffer }>(
+    for (const row of this.storage.sql.exec<{ offset: number; data: ArrayBuffer | Uint8Array }>(
       'SELECT offset, data FROM chunks WHERE name = ? AND offset < ? AND offset > ? AND offset + length(data) > ? ORDER BY offset',
       name,
       start + length,
       start - 65536,
       start,
     )) {
-      const data = new Uint8Array(row.data),
+      const data = row.data instanceof ArrayBuffer ? new Uint8Array(row.data) : row.data,
         from = Math.max(start, row.offset),
         to = Math.min(start + length, row.offset + data.length);
       out.set(data.subarray(from - row.offset, to - row.offset), from - start);
