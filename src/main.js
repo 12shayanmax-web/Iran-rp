@@ -1,94 +1,1069 @@
+import * as THREE from 'three';
 import './style.css';
 
-const modal = document.querySelector('#modal');
-const modalTitle = document.querySelector('#modal-title');
-const modalContent = document.querySelector('#modal-content');
-const toast = document.querySelector('#toast');
-let toastTimer;
+const $ = (selector) => document.querySelector(selector);
+const menuScreen = $('#menu-screen');
+const menuTop = $('#menu-top');
+const menuBottom = $('#menu-bottom');
+const loadingScreen = $('#loading-screen');
+const gameScreen = $('#game-screen');
+const modal = $('#modal');
+const modalTitle = $('#modal-title');
+const modalContent = $('#modal-content');
+const toast = $('#toast');
 
+const safeGet = (key, fallback = '') => {
+  try { const value = localStorage.getItem(key); return value === null ? fallback : value; }
+  catch { return fallback; }
+};
+const safeSet = (key, value) => {
+  try { localStorage.setItem(key, String(value)); } catch { /* Storage is optional. */ }
+};
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+const lerp = (a, b, t) => a + (b - a) * t;
+const smoothAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+let toastTimer = 0;
 function notify(message) {
   toast.textContent = message;
   toast.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+  toastTimer = setTimeout(() => toast.classList.remove('show'), 2600);
 }
 
 function openModal(title, content) {
   modalTitle.textContent = title;
   modalContent.replaceChildren(content);
   modal.hidden = false;
-  modal.querySelector('.modal-close').focus();
+  const first = modalContent.querySelector('input,select,button');
+  if (first) first.focus();
 }
+function closeModal() { modal.hidden = true; }
+$('.modal-close').addEventListener('click', closeModal);
+modal.addEventListener('click', (event) => { if (event.target === modal) closeModal(); });
 
-function closeModal() {
-  modal.hidden = true;
-}
+const qualityNames = { lite: 'سبک', balanced: 'متعادل', full: 'عالی' };
+const settings = {
+  quality: safeGet('lc-quality', 'lite'),
+  sensitivity: clamp(Number(safeGet('lc-sensitivity', '1')), 0.5, 2),
+  volume: clamp(Number(safeGet('lc-volume', '0.55')), 0, 1),
+  handed: safeGet('lc-handed', 'right'),
+  controlScale: clamp(Number(safeGet('lc-control-scale', '1')), 0.8, 1.25)
+};
+let playerName = '';
+try { playerName = sessionStorage.getItem('lc-session-name') || ''; } catch { playerName = ''; }
 
-document.querySelector('.modal-close').addEventListener('click', closeModal);
-modal.addEventListener('click', event => {
-  if (event.target === modal) closeModal();
-});
-addEventListener('keydown', event => {
-  if (event.key === 'Escape') closeModal();
-  if (event.key === 'Enter' && modal.hidden) {
-    document.querySelector('[data-action="play"]').click();
-  }
-});
+function createSettingsPanel() {
+  const panel = document.createElement('div');
+  panel.className = 'settings-list';
 
-function settingsPanel() {
-  const wrap = document.createElement('div');
-  wrap.className = 'settings-list';
-
-  const row = document.createElement('div');
-  row.className = 'setting-row';
-  const label = document.createElement('label');
-  label.textContent = 'حالت نمایش';
-  const select = document.createElement('select');
-  select.setAttribute('aria-label', 'حالت نمایش');
-  [
-    ['lite', 'سبک — مناسب تبلت'],
-    ['balanced', 'متعادل'],
-    ['full', 'کامل']
-  ].forEach(([value, title]) => {
+  const qualityRow = document.createElement('div');
+  qualityRow.className = 'setting-row';
+  const qualityLabel = document.createElement('label');
+  qualityLabel.textContent = 'کیفیت گرافیک';
+  const qualitySelect = document.createElement('select');
+  qualitySelect.setAttribute('aria-label', 'کیفیت گرافیک');
+  Object.entries(qualityNames).forEach(([value, label]) => {
     const option = document.createElement('option');
     option.value = value;
-    option.textContent = title;
-    select.append(option);
+    option.textContent = label;
+    qualitySelect.append(option);
   });
-
-  const saved = localStorage.getItem('lc-display-mode') || 'lite';
-  select.value = saved;
-  document.documentElement.dataset.displayMode = saved;
-  select.addEventListener('change', () => {
-    document.documentElement.dataset.displayMode = select.value;
-    localStorage.setItem('lc-display-mode', select.value);
-    notify('حالت نمایش ذخیره شد');
+  qualitySelect.value = settings.quality;
+  qualitySelect.addEventListener('change', () => {
+    settings.quality = qualitySelect.value;
+    safeSet('lc-quality', settings.quality);
+    applyQuality();
+    notify('کیفیت گرافیک روی «' + qualityNames[settings.quality] + '» قرار گرفت');
   });
+  qualityRow.append(qualityLabel, qualitySelect);
+  panel.append(qualityRow);
 
-  row.append(label, select);
-  wrap.append(row);
+  function addRange(labelText, value, min, max, step, key, onChange, suffix = '') {
+    const row = document.createElement('div');
+    row.className = 'setting-range';
+    const heading = document.createElement('div');
+    heading.className = 'range-heading';
+    const label = document.createElement('label');
+    label.textContent = labelText;
+    const valueText = document.createElement('b');
+    valueText.textContent = Math.round(value * 100) + suffix;
+    heading.append(label, valueText);
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = String(min);
+    input.max = String(max);
+    input.step = String(step);
+    input.value = String(value);
+    input.addEventListener('input', () => {
+      settings[key] = Number(input.value);
+      safeSet('lc-' + key.replace(/[A-Z]/g, (letter) => '-' + letter.toLowerCase()), settings[key]);
+      valueText.textContent = Math.round(settings[key] * 100) + suffix;
+      onChange();
+    });
+    row.append(heading, input);
+    panel.append(row);
+  }
+
+  addRange('حساسیت چرخش دوربین', settings.sensitivity / 2, 0.25, 1, 0.05, 'sensitivity', () => {
+    settings.sensitivity = clamp(Number(panel.querySelectorAll('input[type="range"]')[0].value) * 2, 0.5, 2);
+    safeSet('lc-sensitivity', settings.sensitivity);
+  }, '٪');
+  addRange('صدای موتور و محیط', settings.volume, 0, 1, 0.05, 'volume', updateAudioVolume, '٪');
+
+  const handedRow = document.createElement('div');
+  handedRow.className = 'setting-row';
+  const handedLabel = document.createElement('label');
+  handedLabel.textContent = 'جای کنترل‌ها در موبایل';
+  const handedSelect = document.createElement('select');
+  handedSelect.setAttribute('aria-label', 'جای کنترل‌ها');
+  [['right', 'راست‌دست'], ['left', 'چپ‌دست']].forEach(([value, label]) => {
+    const option = document.createElement('option');
+    option.value = value; option.textContent = label; handedSelect.append(option);
+  });
+  handedSelect.value = settings.handed;
+  handedSelect.addEventListener('change', () => {
+    settings.handed = handedSelect.value;
+    safeSet('lc-handed', settings.handed);
+    $('#mobile-controls').dataset.handed = settings.handed;
+  });
+  handedRow.append(handedLabel, handedSelect);
+  panel.append(handedRow);
+
+  addRange('اندازه‌ی کنترل‌های لمسی', settings.controlScale / 1.25, 0.64, 1, 0.04, 'controlScale', () => {
+    settings.controlScale = Number(panel.querySelectorAll('input[type="range"]')[2].value) * 1.25;
+    safeSet('lc-control-scale', settings.controlScale);
+    document.documentElement.style.setProperty('--touch-scale', String(settings.controlScale));
+  }, '٪');
 
   const note = document.createElement('p');
   note.className = 'modal-note';
-  note.textContent = 'برای اجرای روان‌تر روی تبلت، حالت سبک را انتخاب کن. منوی بازی بدون صحنه‌ی سه‌بعدی سنگین اجرا می‌شود.';
-  wrap.append(note);
-  return wrap;
+  note.textContent = 'نام بازیکن فقط برای همین نشست نگه داشته می‌شود. محیط و خودروها از فایل‌های خود بازی ساخته می‌شوند و محتوای جداگانه‌ای دانلود نمی‌شود.';
+  panel.append(note);
+  return panel;
 }
 
-document.querySelectorAll('[data-action]').forEach(button => {
+function showSettings() {
+  openModal('تنظیمات بازی', createSettingsPanel());
+}
+
+function showNamePanel() {
+  const form = document.createElement('form');
+  form.className = 'entry-form';
+  const description = document.createElement('p');
+  description.className = 'entry-description';
+  description.textContent = 'برای ورود به منطقه‌ی آزمایشی یک اسم موقت انتخاب کن. فعلاً نیازی به ساخت حساب نیست.';
+  const input = document.createElement('input');
+  input.type = 'text';
+  input.name = 'nickname';
+  input.maxLength = 16;
+  input.minLength = 2;
+  input.autocomplete = 'nickname';
+  input.placeholder = 'مثلاً Shayan';
+  input.required = true;
+  input.value = playerName;
+  input.setAttribute('aria-label', 'نام بازیکن');
+  const foot = document.createElement('div');
+  foot.className = 'form-foot';
+  const hint = document.createElement('small');
+  hint.textContent = '۲ تا ۱۶ نویسه';
+  const submit = document.createElement('button');
+  submit.type = 'submit';
+  submit.className = 'form-submit';
+  submit.textContent = 'ادامه';
+  foot.append(hint, submit);
+  form.append(description, input, foot);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const clean = input.value.trim().replace(/[<>]/g, '').slice(0, 16);
+    if (clean.length < 2) { notify('اسم باید حداقل دو نویسه داشته باشد'); input.focus(); return; }
+    playerName = clean;
+    try { sessionStorage.setItem('lc-session-name', playerName); } catch { /* Session storage is optional. */ }
+    $('#menu-player-name').textContent = playerName;
+    closeModal();
+    showQualityPanel();
+  });
+  openModal('اسمت توی شهر چیه؟', form);
+}
+
+function showQualityPanel() {
+  const panel = document.createElement('div');
+  panel.className = 'quality-options';
+  const description = document.createElement('p');
+  description.className = 'entry-description';
+  description.textContent = 'کیفیت مناسب دستگاهت رو انتخاب کن. برای تبلت‌های قدیمی، حالت سبک پیشنهاد می‌شه.';
+  panel.append(description);
+  const items = [
+    { id: 'lite', title: 'سبک', subtitle: 'برای گوشی و تبلت ضعیف', detail: 'جزئیات کمتر، اجرای روان‌تر' },
+    { id: 'balanced', title: 'متعادل', subtitle: 'کیفیت و سرعت متناسب', detail: 'جزئیات متوسط' },
+    { id: 'full', title: 'عالی', subtitle: 'برای دستگاه‌های قوی', detail: 'وضوح و جزئیات بیشتر' }
+  ];
+  items.forEach((item) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'quality-choice' + (settings.quality === item.id ? ' selected' : '');
+    const title = document.createElement('b'); title.textContent = item.title;
+    const subtitle = document.createElement('span'); subtitle.textContent = item.subtitle;
+    const detail = document.createElement('small'); detail.textContent = item.detail;
+    button.append(title, subtitle, detail);
+    button.addEventListener('click', () => {
+      settings.quality = item.id;
+      safeSet('lc-quality', settings.quality);
+      closeModal();
+      beginLoading();
+    });
+    panel.append(button);
+  });
+  openModal('کیفیت گرافیک را انتخاب کن', panel);
+}
+
+let loadingTimers = [];
+function beginLoading() {
+  menuScreen.hidden = true;
+  menuTop.hidden = true;
+  menuBottom.hidden = true;
+  $('#world').hidden = true;
+  loadingScreen.hidden = false;
+  $('#loading-player').textContent = 'ورود بازیکن: ' + playerName;
+  const stages = [
+    [0, 'آماده‌سازی منطقه‌ی آزمایشی'],
+    [18, 'ساخت خیابان‌ها و ساختمان‌ها'],
+    [39, 'آماده‌سازی شخصیت و دوربین'],
+    [63, 'چینش خودروهای محیطی'],
+    [84, 'تنظیم کنترل‌های دستگاه'],
+    [100, 'آماده‌ی ورود']
+  ];
+  let step = 0;
+  function advance() {
+    const item = stages[step];
+    $('#loading-progress').style.width = item[0] + '%';
+    $('#loading-percent').textContent = item[0].toLocaleString('fa-IR') + '٪';
+    $('#loading-stage').textContent = item[1];
+    step += 1;
+    if (step < stages.length) {
+      loadingTimers.push(setTimeout(advance, step === stages.length - 1 ? 420 : 340));
+    } else {
+      loadingTimers.push(setTimeout(() => {
+        loadingScreen.hidden = true;
+        startGame();
+      }, 260));
+    }
+  }
+  advance();
+}
+
+let renderer = null;
+let scene = null;
+let camera = null;
+let gameClock = new THREE.Clock();
+let animationFrame = 0;
+let inGame = false;
+let paused = false;
+let isMobile = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+let firstPerson = false;
+let player = null;
+let playerModel = null;
+let playerVerticalSpeed = 0;
+let playerOnGround = true;
+let playerYaw = 0;
+let viewYawOffset = 0;
+let viewPitch = 0;
+let currentVehicle = null;
+let cars = [];
+let obstacles = [];
+let qualityApplied = 'lite';
+let lastRenderTime = 0;
+let mapContext = $('#minimap').getContext('2d');
+let engineAudio = null;
+
+const input = {
+  keys: Object.create(null),
+  stickX: 0,
+  stickY: 0,
+  jump: false,
+  run: false,
+  gas: false,
+  brake: false
+};
+
+const presets = {
+  lite: { pixelMobile: 0.82, pixelDesktop: 1, fpsMobile: 30, fpsDesktop: 40, extra: false },
+  balanced: { pixelMobile: 1, pixelDesktop: 1.35, fpsMobile: 40, fpsDesktop: 50, extra: true },
+  full: { pixelMobile: 1.25, pixelDesktop: 1.7, fpsMobile: 45, fpsDesktop: 60, extra: true }
+};
+
+const mat = (color, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+const boxGeometry = new THREE.BoxGeometry(1, 1, 1);
+
+function addBox(parent, width, height, depth, material, x, y, z) {
+  const mesh = new THREE.Mesh(boxGeometry, material);
+  mesh.scale.set(width, height, depth);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = false;
+  mesh.receiveShadow = false;
+  parent.add(mesh);
+  return mesh;
+}
+function addCylinder(parent, radiusTop, radiusBottom, height, material, x, y, z, segments = 10) {
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radiusTop, radiusBottom, height, segments), material);
+  mesh.position.set(x, y, z);
+  parent.add(mesh);
+  return mesh;
+}
+
+const worldMaterials = {};
+function buildWorld() {
+  scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x9caeaa);
+  scene.fog = new THREE.Fog(0x9caeaa, 45, 145);
+  worldMaterials.grass = mat(0x697f6c);
+  worldMaterials.asphalt = mat(0x343b40);
+  worldMaterials.sidewalk = mat(0xa6a497);
+  worldMaterials.line = mat(0xdacaa6);
+  worldMaterials.trunk = mat(0x59483b);
+  worldMaterials.leaves = [mat(0x557461), mat(0x78906f), mat(0x657d63)];
+  worldMaterials.glass = mat(0x435b62, 0.48, 0.12);
+  worldMaterials.roof = mat(0x4a5556);
+
+  scene.add(new THREE.HemisphereLight(0xdde8e5, 0x59645b, 1.65));
+  const sun = new THREE.DirectionalLight(0xffdfbd, 2.0);
+  sun.position.set(-25, 40, 20);
+  scene.add(sun);
+
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(150, 150), worldMaterials.grass);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.16;
+  scene.add(ground);
+
+  addBox(scene, 142, 0.12, 13, worldMaterials.asphalt, 0, -0.05, -5);
+  addBox(scene, 13, 0.12, 142, worldMaterials.asphalt, 0, -0.05, 0);
+  addBox(scene, 142, 0.08, 2.2, worldMaterials.sidewalk, 0, 0.0, -12.7);
+  addBox(scene, 142, 0.08, 2.2, worldMaterials.sidewalk, 0, 0.0, 2.7);
+  addBox(scene, 2.2, 0.08, 142, worldMaterials.sidewalk, -7.7, 0.0, 0);
+  addBox(scene, 2.2, 0.08, 142, worldMaterials.sidewalk, 7.7, 0.0, 0);
+
+  const dashCount = qualityApplied === 'lite' ? 8 : 13;
+  for (let i = 0; i < dashCount; i++) {
+    addBox(scene, 4.0, 0.025, 0.16, worldMaterials.line, -52 + i * 8.7, 0.035, -5);
+    addBox(scene, 0.16, 0.025, 4.0, worldMaterials.line, 0, 0.035, -54 + i * 8.7);
+  }
+
+  const plazaMat = mat(0x8d9488);
+  const plaza = new THREE.Mesh(new THREE.CylinderGeometry(8, 8, 0.16, 24), plazaMat);
+  plaza.position.set(0, -0.005, -23);
+  scene.add(plaza);
+  const fountainBase = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.45, 16), mat(0x777e79));
+  fountainBase.position.set(0, 0.23, -23);
+  scene.add(fountainBase);
+  const water = new THREE.Mesh(new THREE.CylinderGeometry(1.85, 1.85, 0.1, 16), mat(0x668d91, 0.22, 0.18));
+  water.position.set(0, 0.5, -23);
+  scene.add(water);
+
+  const buildingColors = [0xb69b81, 0x9ba9a4, 0xb9b5a5, 0x8d9b9d, 0xc3a88c, 0x9d9b8e];
+  const buildingSets = [
+    [-34, -28, 12, 12, 12], [-20, -35, 10, 12, 15], [21, -35, 12, 12, 11],
+    [36, -26, 12, 13, 16], [-35, 8, 12, 12, 13], [35, 9, 12, 12, 14],
+    [-35, 32, 13, 12, 11], [-20, 38, 12, 10, 13], [22, 38, 13, 10, 12],
+    [37, 32, 11, 12, 15], [-48, -9, 9, 10, 9], [48, 13, 9, 10, 11]
+  ];
+  const count = qualityApplied === 'lite' ? 8 : buildingSets.length;
+  for (let i = 0; i < count; i++) {
+    const [x, z, width, depth, height] = buildingSets[i];
+    const buildingMat = mat(buildingColors[i % buildingColors.length]);
+    addBox(scene, width, height, depth, buildingMat, x, height / 2, z);
+    addBox(scene, width + 0.25, 0.35, depth + 0.25, worldMaterials.roof, x, height + 0.16, z);
+    obstacles.push({ x, z, halfX: width / 2, halfZ: depth / 2 });
+    if (qualityApplied !== 'lite') {
+      const windowRows = Math.max(2, Math.floor(height / 3.2));
+      for (let row = 0; row < windowRows; row++) {
+        for (let col = -1; col <= 1; col++) {
+          const wx = x + col * (width * 0.27);
+          const wz = z - depth / 2 - 0.055;
+          addBox(scene, 1.1, 1.35, 0.06, worldMaterials.glass, wx, 2.1 + row * 2.7, wz);
+        }
+      }
+    }
+  }
+
+  const treeCount = qualityApplied === 'lite' ? 8 : 18;
+  for (let i = 0; i < treeCount; i++) {
+    const x = (i % 2 === 0 ? -1 : 1) * (15 + (i % 4) * 4);
+    const z = -36 + Math.floor(i / 2) * 8;
+    if (Math.abs(z + 5) < 10) continue;
+    addCylinder(scene, 0.22, 0.3, 2.1, worldMaterials.trunk, x, 1.0, z, 7);
+    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(1.5 + (i % 3) * 0.25, 1), worldMaterials.leaves[i % 3]);
+    crown.position.set(x, 2.8, z);
+    scene.add(crown);
+  }
+
+  const lampMat = mat(0x4a5150, 0.55, 0.25);
+  const lampCount = qualityApplied === 'lite' ? 4 : 8;
+  for (let i = 0; i < lampCount; i++) {
+    const z = -48 + i * 13;
+    const side = i % 2 === 0 ? -1 : 1;
+    const x = side * 10;
+    addCylinder(scene, 0.07, 0.1, 4.4, lampMat, x, 2.2, z, 6);
+    addBox(scene, 0.9, 0.12, 0.22, mat(0xc5b18c), x + side * 0.35, 4.35, z);
+  }
+}
+
+function createPlayer() {
+  const group = new THREE.Group();
+  const clothes = mat(0x263e50, 0.8);
+  const pants = mat(0x263039, 0.9);
+  const skin = mat(0xc99472, 0.9);
+  const shoes = mat(0x20272a);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.34, 0.62, 3, 7), clothes);
+  torso.position.y = 1.12;
+  group.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 12, 9), skin);
+  head.position.y = 1.92;
+  group.add(head);
+  const legGeo = new THREE.CapsuleGeometry(0.13, 0.55, 2, 6);
+  for (const side of [-1, 1]) {
+    const leg = new THREE.Mesh(legGeo, pants);
+    leg.position.set(side * 0.16, 0.48, 0);
+    group.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.14, 0.38), shoes);
+    shoe.position.set(side * 0.16, 0.12, -0.06);
+    group.add(shoe);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.52, 2, 6), clothes);
+    arm.position.set(side * 0.43, 1.15, 0.02);
+    arm.rotation.z = side * -0.12;
+    group.add(arm);
+  }
+  group.position.set(0, 0, 16);
+  scene.add(group);
+  return group;
+}
+
+const carSpecs = [
+  { id: 'sedan', name: 'SEDAN', title: 'سدان شهری', color: 0x344a60, width: 1.88, length: 4.55, bodyH: 0.62, cabinH: 0.72, cabinL: 2.18, max: 23, accel: 10, turn: 1.48 },
+  { id: 'suv', name: 'SUV', title: 'شاسی‌بلند', color: 0x59635f, width: 2.02, length: 4.85, bodyH: 0.78, cabinH: 0.9, cabinL: 2.45, max: 20, accel: 8.5, turn: 1.25 },
+  { id: 'coupe', name: 'COUPE', title: 'کوپه', color: 0x743c3e, width: 1.86, length: 4.35, bodyH: 0.57, cabinH: 0.57, cabinL: 1.95, max: 26, accel: 11, turn: 1.62 },
+  { id: 'pickup', name: 'PICKUP', title: 'وانت دوکابین', color: 0x8a826b, width: 1.92, length: 5.0, bodyH: 0.68, cabinH: 0.72, cabinL: 2.05, max: 19, accel: 8.2, turn: 1.18 },
+  { id: 'sport', name: 'SPORT', title: 'اسپرت', color: 0xc0c0b3, width: 1.94, length: 4.42, bodyH: 0.5, cabinH: 0.5, cabinL: 1.82, max: 30, accel: 13, turn: 1.75 }
+];
+
+function createCar(spec, x, z) {
+  const group = new THREE.Group();
+  const paint = mat(spec.color, 0.38, 0.28);
+  const darkPaint = mat(0x20282b, 0.55, 0.18);
+  const glass = new THREE.MeshStandardMaterial({ color: 0x263c48, roughness: 0.22, metalness: 0.12 });
+  const rubber = mat(0x171b1e, 0.96);
+  const hub = mat(0xaab0ad, 0.38, 0.72);
+  const headlight = new THREE.MeshStandardMaterial({ color: 0xffe6b5, emissive: 0x5d4930, roughness: 0.3 });
+  const rearLight = new THREE.MeshStandardMaterial({ color: 0x922f30, emissive: 0x3a0809, roughness: 0.4 });
+
+  addBox(group, spec.width, spec.bodyH, spec.length, paint, 0, 0.72, 0);
+  addBox(group, spec.width * 0.96, 0.22, spec.length * 0.31, paint, 0, 0.94, -spec.length * 0.32);
+  addBox(group, spec.width * 0.96, 0.2, spec.length * 0.22, paint, 0, 0.92, spec.length * 0.36);
+
+  const cabin = new THREE.Group();
+  addBox(cabin, spec.width * 0.79, spec.cabinH, spec.cabinL, glass, 0, 0, 0);
+  addBox(cabin, spec.width * 0.82, 0.12, spec.cabinL * 0.95, paint, 0, spec.cabinH / 2 + 0.05, 0);
+  addBox(cabin, spec.width * 0.94, 0.09, spec.cabinL * 0.96, darkPaint, 0, -spec.cabinH / 2 + 0.02, 0);
+  addBox(cabin, 0.08, spec.cabinH * 0.78, spec.cabinL * 0.8, paint, -spec.width * 0.4, 0, 0);
+  addBox(cabin, 0.08, spec.cabinH * 0.78, spec.cabinL * 0.8, paint, spec.width * 0.4, 0, 0);
+  cabin.position.set(0, 1.13 + spec.cabinH * 0.3, spec.id === 'pickup' ? -0.08 : 0.18);
+  group.add(cabin);
+
+  for (const side of [-1, 1]) {
+    addBox(group, 0.08, 0.36, spec.cabinL * 0.72, paint, side * spec.width * 0.49, 1.08, 0.17);
+    addBox(group, 0.1, 0.12, 0.42, darkPaint, side * spec.width * 0.55, 1.13, -0.62);
+  }
+
+  addBox(group, spec.width * 0.75, 0.16, 0.12, darkPaint, 0, 0.72, -spec.length / 2 - 0.025);
+  addBox(group, spec.width * 0.73, 0.15, 0.12, darkPaint, 0, 0.71, spec.length / 2 + 0.025);
+  for (const side of [-1, 1]) {
+    addBox(group, 0.22, 0.18, 0.1, headlight, side * spec.width * 0.34, 0.84, -spec.length / 2 - 0.09);
+    addBox(group, 0.2, 0.16, 0.1, rearLight, side * spec.width * 0.34, 0.84, spec.length / 2 + 0.09);
+  }
+  addBox(group, spec.width * 0.42, 0.18, 0.07, darkPaint, 0, 0.76, -spec.length / 2 - 0.1);
+
+  if (spec.id === 'pickup') {
+    addBox(group, spec.width * 0.84, 0.1, spec.length * 0.34, darkPaint, 0, 1.06, spec.length * 0.27);
+    for (const side of [-1, 1]) addBox(group, 0.1, 0.42, spec.length * 0.34, paint, side * spec.width * 0.43, 1.12, spec.length * 0.27);
+    addBox(group, spec.width * 0.84, 0.42, 0.1, paint, 0, 1.12, spec.length * 0.44);
+  }
+  if (spec.id === 'sport') {
+    addBox(group, spec.width * 0.72, 0.08, 0.12, darkPaint, 0, 1.48, spec.length * 0.42);
+    addBox(group, 0.09, 0.4, 0.1, darkPaint, -spec.width * 0.31, 1.29, spec.length * 0.42);
+    addBox(group, 0.09, 0.4, 0.1, darkPaint, spec.width * 0.31, 1.29, spec.length * 0.42);
+  }
+  if (spec.id === 'suv') {
+    addBox(group, spec.width * 0.75, 0.08, spec.length * 0.42, darkPaint, 0, 1.66, 0.05);
+    for (const side of [-1, 1]) addBox(group, 0.07, 0.07, spec.length * 0.43, hub, side * spec.width * 0.3, 1.67, 0.05);
+  }
+  if (spec.id === 'coupe') {
+    addBox(group, spec.width * 0.74, 0.08, 0.14, darkPaint, 0, 1.18, -spec.length * 0.43);
+  }
+
+  const wheelGeo = new THREE.CylinderGeometry(0.39, 0.39, 0.24, 12);
+  const wheels = [];
+  for (const side of [-1, 1]) {
+    for (const axle of [-1, 1]) {
+      const wheel = new THREE.Group();
+      const tyre = new THREE.Mesh(wheelGeo, rubber);
+      tyre.rotation.z = Math.PI / 2;
+      wheel.add(tyre);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.255, 10), hub);
+      rim.rotation.z = Math.PI / 2;
+      wheel.add(rim);
+      wheel.position.set(side * (spec.width / 2 + 0.015), 0.43, axle * (spec.length * 0.34));
+      group.add(wheel);
+      wheels.push(wheel);
+    }
+  }
+
+  group.position.set(x, 0, z);
+  scene.add(group);
+  return {
+    spec, group, wheels, x, z, yaw: 0, speed: 0,
+    maxSpeed: spec.max, acceleration: spec.accel, turnRate: spec.turn,
+    occupied: false, radius: spec.length * 0.43
+  };
+}
+
+function buildCars() {
+  cars = [];
+  const positions = [-13, -6.5, 0, 6.5, 13];
+  carSpecs.forEach((spec, index) => {
+    cars.push(createCar(spec, positions[index], 8.4));
+  });
+}
+
+function createRenderer() {
+  const canvas = $('#game-canvas');
+  const preset = presets[settings.quality] || presets.lite;
+  try {
+    renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: settings.quality === 'full' && !isMobile,
+      alpha: false,
+      powerPreference: 'low-power',
+      stencil: false,
+      depth: true
+    });
+  } catch (error) {
+    console.error('WebGL renderer could not start', error);
+    notify('مرورگر نتوانست گرافیک سه‌بعدی را اجرا کند. از نسخه‌ی جدید Chrome استفاده کن.');
+    return false;
+  }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? preset.pixelMobile : preset.pixelDesktop));
+  renderer.setSize(innerWidth, innerHeight, false);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.12;
+  qualityApplied = settings.quality;
+  return true;
+}
+
+function resizeGame() {
+  if (!renderer || !camera) return;
+  isMobile = matchMedia('(pointer: coarse)').matches || innerWidth < 760;
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  const preset = presets[settings.quality] || presets.lite;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isMobile ? preset.pixelMobile : preset.pixelDesktop));
+  renderer.setSize(innerWidth, innerHeight, false);
+  $('#mobile-controls').classList.toggle('is-mobile', isMobile);
+  $('#desktop-help').hidden = isMobile;
+  if (isMobile) $('#mobile-controls').hidden = false;
+  else $('#mobile-controls').hidden = true;
+}
+addEventListener('resize', resizeGame);
+
+function applyQuality() {
+  if (!renderer) return;
+  const preset = presets[settings.quality] || presets.lite;
+  const maxRatio = isMobile ? preset.pixelMobile : preset.pixelDesktop;
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxRatio));
+  renderer.setSize(innerWidth, innerHeight, false);
+  qualityApplied = settings.quality;
+}
+
+function collidesWithWorld(x, z, radius, ignoreCar = null) {
+  if (Math.abs(x) > 65 - radius || Math.abs(z) > 65 - radius) return true;
+  for (const obstacle of obstacles) {
+    if (x + radius > obstacle.x - obstacle.halfX && x - radius < obstacle.x + obstacle.halfX &&
+        z + radius > obstacle.z - obstacle.halfZ && z - radius < obstacle.z + obstacle.halfZ) return true;
+  }
+  for (const car of cars) {
+    if (car === ignoreCar || car === currentVehicle) continue;
+    const dx = x - car.x;
+    const dz = z - car.z;
+    if (dx * dx + dz * dz < 2.4 * 2.4) return true;
+  }
+  return false;
+}
+
+function nearestCar() {
+  if (!player || currentVehicle) return null;
+  let best = null;
+  let bestDistance = 5.5;
+  for (const car of cars) {
+    if (car.occupied) continue;
+    const dx = car.x - player.position.x;
+    const dz = car.z - player.position.z;
+    const distance = Math.hypot(dx, dz);
+    if (distance < bestDistance) { best = car; bestDistance = distance; }
+  }
+  return best;
+}
+
+function enterOrExitVehicle() {
+  if (currentVehicle) {
+    const car = currentVehicle;
+    const exitOffset = new THREE.Vector3(car.spec.width / 2 + 0.9, 0, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), car.yaw);
+    const exitX = car.x + exitOffset.x;
+    const exitZ = car.z + exitOffset.z;
+    player.position.set(exitX, 0, exitZ);
+    if (collidesWithWorld(exitX, exitZ, 0.5, car)) {
+      player.position.set(car.x - exitOffset.x, 0, car.z - exitOffset.z);
+    }
+    playerModel.visible = true;
+    car.occupied = false;
+    currentVehicle = null;
+    playerYaw = car.yaw;
+    viewYawOffset = 0;
+    $('#vehicle-hud').hidden = true;
+    $('#drive-actions').hidden = true;
+    $('#mobile-controls').classList.remove('is-driving');
+    $('#touch-use').textContent = 'سوار شدن';
+    notify('از خودرو پیاده شدی');
+  } else {
+    const car = nearestCar();
+    if (!car) { notify('برای سوار شدن به یکی از خودروها نزدیک شو'); return; }
+    currentVehicle = car;
+    car.occupied = true;
+    car.speed = 0;
+    playerModel.visible = false;
+    viewYawOffset = 0;
+    $('#vehicle-hud').hidden = false;
+    $('#drive-actions').hidden = false;
+    $('#mobile-controls').classList.add('is-driving');
+    $('#touch-use').textContent = 'پیاده شدن';
+    $('#vehicle-name').textContent = car.spec.name;
+    notify('سوار ' + car.spec.title + ' شدی');
+  }
+  updateHudVisibility();
+}
+
+function updateHudVisibility() {
+  const prompt = $('#nearby-prompt');
+  if (currentVehicle) {
+    prompt.hidden = true;
+    $('#vehicle-hud').hidden = false;
+    return;
+  }
+  $('#vehicle-hud').hidden = true;
+  const car = nearestCar();
+  prompt.hidden = !car;
+}
+
+function initAudio() {
+  if (engineAudio) {
+    if (engineAudio.context.state === 'suspended') engineAudio.context.resume().catch(() => {});
+    return;
+  }
+  const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContextClass) return;
+  try {
+    const context = new AudioContextClass();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    oscillator.type = 'triangle';
+    oscillator.frequency.value = 42;
+    gain.gain.value = 0;
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start();
+    engineAudio = { context, oscillator, gain };
+    updateAudioVolume();
+  } catch { engineAudio = null; }
+}
+function updateAudioVolume() {
+  if (!engineAudio) return;
+  const volume = settings.volume * (currentVehicle ? 0.035 : 0);
+  engineAudio.gain.gain.setTargetAtTime(volume, engineAudio.context.currentTime, 0.08);
+}
+function updateAudio() {
+  if (!engineAudio) return;
+  const speed = currentVehicle ? Math.abs(currentVehicle.speed) : 0;
+  engineAudio.oscillator.frequency.setTargetAtTime(42 + speed * 4, engineAudio.context.currentTime, 0.08);
+  updateAudioVolume();
+}
+
+function startGame() {
+  gameScreen.hidden = false;
+  $('#hud-name').textContent = playerName;
+  $('#mobile-controls').dataset.handed = settings.handed;
+  document.documentElement.style.setProperty('--touch-scale', String(settings.controlScale));
+  $('#mobile-controls').hidden = !isMobile;
+  $('#desktop-help').hidden = isMobile;
+  if (!createRenderer()) {
+    gameScreen.hidden = true;
+    menuScreen.hidden = false; menuTop.hidden = false; menuBottom.hidden = false; $('#world').hidden = false;
+    return;
+  }
+  buildWorld();
+  playerModel = createPlayer();
+  player = playerModel;
+  buildCars();
+  camera = new THREE.PerspectiveCamera(67, innerWidth / innerHeight, 0.1, 180);
+  camera.position.set(0, 4, 23);
+  camera.lookAt(0, 1.3, 14);
+  gameClock = new THREE.Clock();
+  lastRenderTime = 0;
+  inGame = true;
+  paused = false;
+  $('#pause-layer').hidden = true;
+  $('#minimap-wrap').hidden = false;
+  resizeGame();
+  initAudio();
+  animationFrame = requestAnimationFrame(gameLoop);
+}
+
+function toggleCamera() {
+  firstPerson = !firstPerson;
+  notify(firstPerson ? 'نمای اول‌شخص' : 'نمای سوم‌شخص');
+}
+
+function openPause() {
+  if (!inGame) return;
+  paused = true;
+  $('#pause-layer').hidden = false;
+  if (engineAudio) engineAudio.gain.gain.setTargetAtTime(0, engineAudio.context.currentTime, 0.05);
+}
+function resumeGame() {
+  paused = false;
+  $('#pause-layer').hidden = true;
+  gameClock.getDelta();
+  if (engineAudio && engineAudio.context.state === 'suspended') engineAudio.context.resume().catch(() => {});
+}
+
+function exitToMenu() {
+  inGame = false;
+  paused = false;
+  cancelAnimationFrame(animationFrame);
+  if (currentVehicle) {
+    currentVehicle.occupied = false;
+    currentVehicle.speed = 0;
+    currentVehicle = null;
+  }
+  if (renderer) {
+    renderer.dispose();
+    renderer = null;
+  }
+  scene = null;
+  camera = null;
+  cars = [];
+  obstacles = [];
+  $('#game-canvas').width = 1;
+  $('#game-canvas').height = 1;
+  gameScreen.hidden = true;
+  menuScreen.hidden = false;
+  menuTop.hidden = false;
+  menuBottom.hidden = false;
+  $('#world').hidden = false;
+  $('#pause-layer').hidden = true;
+  if (engineAudio) engineAudio.gain.gain.setTargetAtTime(0, engineAudio.context.currentTime, 0.05);
+}
+
+function updatePlayer(dt) {
+  const key = input.keys;
+  const moveX = (key.KeyD || key.ArrowRight ? 1 : 0) - (key.KeyA || key.ArrowLeft ? 1 : 0) + input.stickX;
+  const moveForward = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - input.stickY;
+  const length = Math.hypot(moveX, moveForward);
+  if (length > 0.08) {
+    const sideX = Math.cos(playerYaw + viewYawOffset);
+    const sideZ = -Math.sin(playerYaw + viewYawOffset);
+    const forwardX = -Math.sin(playerYaw + viewYawOffset);
+    const forwardZ = -Math.cos(playerYaw + viewYawOffset);
+    let dx = (sideX * moveX + forwardX * moveForward) / Math.max(1, length);
+    let dz = (sideZ * moveX + forwardZ * moveForward) / Math.max(1, length);
+    const speed = (key.ShiftLeft || key.ShiftRight || input.run) ? 5.8 : 3.5;
+    dx *= speed * dt; dz *= speed * dt;
+    const nextX = player.position.x + dx;
+    if (!collidesWithWorld(nextX, player.position.z, 0.48)) player.position.x = nextX;
+    const nextZ = player.position.z + dz;
+    if (!collidesWithWorld(player.position.x, nextZ, 0.48)) player.position.z = nextZ;
+    const direction = Math.atan2(-dx, -dz);
+    playerYaw = smoothAngle(playerYaw, direction, Math.min(1, dt * 10));
+  }
+
+  if (input.jump && playerOnGround) {
+    playerVerticalSpeed = 5.5;
+    playerOnGround = false;
+  }
+  input.jump = false;
+  playerVerticalSpeed -= 14 * dt;
+  player.position.y += playerVerticalSpeed * dt;
+  if (player.position.y <= 0) {
+    player.position.y = 0;
+    playerVerticalSpeed = 0;
+    playerOnGround = true;
+  }
+  player.rotation.y = playerYaw;
+}
+
+function updateVehicle(dt) {
+  const car = currentVehicle;
+  if (!car) return;
+  const key = input.keys;
+  const throttle = (key.KeyW || key.ArrowUp || input.gas ? 1 : 0) - (key.KeyS || key.ArrowDown || input.brake ? 1 : 0);
+  const steer = (key.KeyA || key.ArrowLeft ? 1 : 0) - (key.KeyD || key.ArrowRight ? 1 : 0) - input.stickX;
+  const maxForward = car.maxSpeed;
+  const maxReverse = car.maxSpeed * 0.32;
+
+  if (throttle !== 0) {
+    car.speed += throttle * car.acceleration * dt;
+  } else {
+    car.speed *= Math.exp(-1.5 * dt);
+  }
+  car.speed = clamp(car.speed, -maxReverse, maxForward);
+  if (Math.abs(car.speed) < 0.035 && throttle === 0) car.speed = 0;
+
+  const speedRatio = Math.min(1, Math.abs(car.speed) / 5.5);
+  if (Math.abs(car.speed) > 0.15) {
+    car.yaw += steer * car.turnRate * (0.18 + speedRatio) * Math.sign(car.speed) * dt;
+  }
+  const dx = -Math.sin(car.yaw) * car.speed * dt;
+  const dz = -Math.cos(car.yaw) * car.speed * dt;
+  const nextX = car.x + dx;
+  const nextZ = car.z + dz;
+  if (!collidesWithWorld(nextX, nextZ, 1.45, car)) {
+    car.x = nextX; car.z = nextZ;
+  } else {
+    car.speed *= -0.12;
+  }
+  car.group.position.set(car.x, 0, car.z);
+  car.group.rotation.y = car.yaw;
+  car.wheels.forEach((wheel) => { wheel.rotation.x += car.speed * dt / 0.39; });
+  $('#vehicle-speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).toLocaleString('fa-IR');
+  viewYawOffset *= Math.exp(-0.15 * dt);
+}
+
+function updateCamera(dt) {
+  let actorPosition;
+  let actorYaw;
+  if (currentVehicle) {
+    actorPosition = currentVehicle.group.position;
+    actorYaw = currentVehicle.yaw + viewYawOffset;
+  } else {
+    actorPosition = player.position;
+    actorYaw = playerYaw + viewYawOffset;
+  }
+  const target = new THREE.Vector3(actorPosition.x, actorPosition.y + (currentVehicle ? 1.2 : 1.42), actorPosition.z);
+  if (firstPerson) {
+    const seat = currentVehicle ? new THREE.Vector3(0, 1.4, 0.18) : new THREE.Vector3(0, 1.55, 0);
+    seat.applyAxisAngle(new THREE.Vector3(0, 1, 0), actorYaw - (currentVehicle ? viewYawOffset : 0));
+    camera.position.lerp(new THREE.Vector3(actorPosition.x + seat.x, actorPosition.y + seat.y, actorPosition.z + seat.z), Math.min(1, dt * 12));
+    const direction = new THREE.Vector3(-Math.sin(actorYaw) * Math.cos(viewPitch), Math.sin(viewPitch), -Math.cos(actorYaw) * Math.cos(viewPitch));
+    camera.lookAt(camera.position.clone().add(direction.multiplyScalar(12)));
+  } else {
+    const distance = currentVehicle ? 8.6 : 6.2;
+    const height = currentVehicle ? 3.2 : 2.8;
+    const offset = new THREE.Vector3(0, height, distance).applyAxisAngle(new THREE.Vector3(0, 1, 0), actorYaw);
+    const desired = new THREE.Vector3(actorPosition.x + offset.x, actorPosition.y + offset.y, actorPosition.z + offset.z);
+    camera.position.lerp(desired, Math.min(1, dt * 5.5));
+    const lookTarget = target.clone();
+    lookTarget.y += viewPitch * 3.2;
+    camera.lookAt(lookTarget);
+  }
+}
+
+function drawMinimap() {
+  const canvas = $('#minimap');
+  const ctx = mapContext;
+  const size = canvas.width;
+  const center = size / 2;
+  const actor = currentVehicle ? currentVehicle.group.position : player.position;
+  const yaw = currentVehicle ? currentVehicle.yaw : playerYaw;
+  const scale = 1.05;
+  ctx.clearRect(0, 0, size, size);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(center, center, center - 3, 0, Math.PI * 2); ctx.clip();
+  ctx.fillStyle = '#17232b'; ctx.fillRect(0, 0, size, size);
+  ctx.translate(center - actor.x * scale, center - actor.z * scale);
+
+  ctx.fillStyle = '#3e4b50';
+  ctx.fillRect(-75 * scale, -11 * scale, 150 * scale, 13 * scale);
+  ctx.fillRect(-11 * scale, -75 * scale, 13 * scale, 150 * scale);
+  ctx.fillStyle = '#5e6969';
+  ctx.fillRect(-75 * scale, -13.1 * scale, 150 * scale, 1.5 * scale);
+  ctx.fillRect(-13.1 * scale, -75 * scale, 1.5 * scale, 150 * scale);
+  ctx.fillStyle = '#a4a89a';
+  for (const obstacle of obstacles) {
+    ctx.fillRect((obstacle.x - obstacle.halfX) * scale, (obstacle.z - obstacle.halfZ) * scale, obstacle.halfX * 2 * scale, obstacle.halfZ * 2 * scale);
+  }
+  ctx.fillStyle = '#d1ae85';
+  cars.forEach((car) => {
+    ctx.beginPath(); ctx.arc(car.x * scale, car.z * scale, car === currentVehicle ? 3.5 : 2.2, 0, Math.PI * 2); ctx.fill();
+  });
+  ctx.restore();
+
+  ctx.save();
+  ctx.translate(center, center);
+  ctx.rotate(yaw);
+  ctx.fillStyle = '#e5c394';
+  ctx.beginPath(); ctx.moveTo(0, -10); ctx.lineTo(7, 7); ctx.lineTo(0, 4); ctx.lineTo(-7, 7); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.strokeStyle = '#e0c49f';
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(center, center, center - 3, 0, Math.PI * 2); ctx.stroke();
+}
+
+let lastHudUpdate = 0;
+function gameLoop(now) {
+  if (!inGame) return;
+  animationFrame = requestAnimationFrame(gameLoop);
+  if (paused || !renderer || !scene) return;
+  const dt = Math.min(0.04, gameClock.getDelta());
+  if (currentVehicle) updateVehicle(dt);
+  else updatePlayer(dt);
+  updateCamera(dt);
+  if (now - lastHudUpdate > 180) {
+    updateHudVisibility();
+    drawMinimap();
+    lastHudUpdate = now;
+  }
+  updateAudio();
+  const preset = presets[settings.quality] || presets.lite;
+  const targetFps = isMobile ? preset.fpsMobile : preset.fpsDesktop;
+  if (now - lastRenderTime >= 1000 / targetFps) {
+    renderer.render(scene, camera);
+    lastRenderTime = now;
+  }
+}
+
+$('#settings-button').addEventListener('click', showSettings);
+$('#pause-button').addEventListener('click', openPause);
+$('#resume-button').addEventListener('click', resumeGame);
+$('#pause-settings').addEventListener('click', showSettings);
+$('#exit-button').addEventListener('click', exitToMenu);
+$('#map-toggle').addEventListener('click', () => { $('#minimap-wrap').hidden = !$('#minimap-wrap').hidden; });
+$('#touch-view').addEventListener('click', toggleCamera);
+$('#touch-use').addEventListener('click', enterOrExitVehicle);
+$('#touch-jump').addEventListener('pointerdown', (event) => { event.preventDefault(); input.jump = true; });
+$('#touch-run').addEventListener('pointerdown', (event) => { event.preventDefault(); input.run = true; });
+$('#touch-run').addEventListener('pointerup', () => { input.run = false; });
+$('#touch-run').addEventListener('pointercancel', () => { input.run = false; });
+$('#touch-gas').addEventListener('pointerdown', (event) => { event.preventDefault(); input.gas = true; });
+$('#touch-gas').addEventListener('pointerup', () => { input.gas = false; });
+$('#touch-gas').addEventListener('pointercancel', () => { input.gas = false; });
+$('#touch-brake').addEventListener('pointerdown', (event) => { event.preventDefault(); input.brake = true; });
+$('#touch-brake').addEventListener('pointerup', () => { input.brake = false; });
+$('#touch-brake').addEventListener('pointercancel', () => { input.brake = false; });
+
+addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+  if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
+  input.keys[event.code] = true;
+  if (event.repeat) return;
+  if (event.code === 'KeyV' && inGame && !paused) toggleCamera();
+  if (event.code === 'KeyE' && inGame && !paused) enterOrExitVehicle();
+  if (event.code === 'Escape' && inGame) {
+    if (paused) resumeGame(); else openPause();
+  }
+});
+addEventListener('keyup', (event) => { input.keys[event.code] = false; });
+addEventListener('blur', () => {
+  input.keys = Object.create(null);
+  input.run = input.gas = input.brake = input.jump = false;
+  input.stickX = input.stickY = 0;
+});
+
+const stick = $('#move-stick');
+const knob = $('#stick-knob');
+let stickPointer = null;
+function updateStick(event) {
+  const rect = stick.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const max = rect.width * 0.31;
+  const dx = event.clientX - cx;
+  const dy = event.clientY - cy;
+  const length = Math.hypot(dx, dy);
+  const ratio = length > max ? max / length : 1;
+  const x = dx * ratio;
+  const y = dy * ratio;
+  knob.style.transform = 'translate(' + x + 'px,' + y + 'px)';
+  input.stickX = clamp(x / max, -1, 1);
+  input.stickY = clamp(y / max, -1, 1);
+}
+function resetStick() {
+  stickPointer = null;
+  input.stickX = input.stickY = 0;
+  knob.style.transform = 'translate(0,0)';
+}
+stick.addEventListener('pointerdown', (event) => {
+  event.preventDefault();
+  stickPointer = event.pointerId;
+  stick.setPointerCapture(event.pointerId);
+  updateStick(event);
+});
+stick.addEventListener('pointermove', (event) => { if (event.pointerId === stickPointer) updateStick(event); });
+stick.addEventListener('pointerup', resetStick);
+stick.addEventListener('pointercancel', resetStick);
+
+let lookPointer = null;
+let lastLookX = 0;
+let lastLookY = 0;
+const canvas = $('#game-canvas');
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+canvas.addEventListener('pointerdown', (event) => {
+  if (!inGame || paused) return;
+  const isTouchLook = event.pointerType === 'touch' && event.clientX > innerWidth * 0.43;
+  const isMouseLook = event.pointerType === 'mouse' && event.button === 2;
+  if (!isTouchLook && !isMouseLook) return;
+  event.preventDefault();
+  lookPointer = event.pointerId;
+  lastLookX = event.clientX;
+  lastLookY = event.clientY;
+  canvas.setPointerCapture(event.pointerId);
+});
+canvas.addEventListener('pointermove', (event) => {
+  if (event.pointerId !== lookPointer) return;
+  const dx = event.clientX - lastLookX;
+  const dy = event.clientY - lastLookY;
+  lastLookX = event.clientX; lastLookY = event.clientY;
+  viewYawOffset -= dx * 0.004 * settings.sensitivity;
+  viewPitch = clamp(viewPitch + dy * 0.0025 * settings.sensitivity, -0.38, 0.55);
+});
+function endLook(event) { if (event.pointerId === lookPointer) lookPointer = null; }
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+
+document.querySelectorAll('[data-action]').forEach((button) => {
   button.addEventListener('click', () => {
     const action = button.dataset.action;
-    if (action === 'settings') {
-      openModal('تنظیمات نمایش', settingsPanel());
-    } else if (action === 'play') {
-      notify('شهر قابل‌بازی هنوز ساخته نشده؛ فعلاً منوی بازی آماده‌سازی شده است');
+    if (action === 'play') {
+      if (!playerName) showNamePanel();
+      else showQualityPanel();
+    } else if (action === 'settings') {
+      showSettings();
     } else if (action === 'character') {
-      notify('بخش ساخت و شخصی‌سازی شخصیت هنوز آماده نیست');
+      notify('شخصی‌سازی شخصیت در مرحله‌ی بعد اضافه می‌شود');
     } else if (action === 'social') {
-      notify('بخش دوستان و ارتباط‌ها در مرحله‌ی بعد ساخته می‌شود');
+      notify('امکانات دوستان و بازی آنلاین در مرحله‌ی بعد اضافه می‌شوند');
     }
   });
 });
 
-const savedMode = localStorage.getItem('lc-display-mode') || 'lite';
-document.documentElement.dataset.displayMode = savedMode;
+addEventListener('keydown', (event) => {
+  if (event.code === 'Enter' && !modal.hidden && modalTitle.textContent === 'اسمت توی شهر چیه؟') {
+    const inputEl = modalContent.querySelector('input');
+    if (inputEl && document.activeElement !== inputEl) inputEl.focus();
+  } else if (event.code === 'Enter' && !modal.hidden && modalTitle.textContent === 'کیفیت گرافیک را انتخاب کن') {
+    const first = modalContent.querySelector('button');
+    if (first) first.click();
+  } else if (event.code === 'Enter' && modal.hidden && !inGame) {
+    document.querySelector('[data-action="play"]').click();
+  }
+});
+
+$('#menu-player-name').textContent = playerName || 'مسافر شهر';
+$('#mobile-controls').dataset.handed = settings.handed;
+document.documentElement.style.setProperty('--touch-scale', String(settings.controlScale));
