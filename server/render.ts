@@ -1,10 +1,11 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { Duplex } from 'node:stream';
+import type { Socket as NetSocket } from 'node:net';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir, readFile, stat } from 'node:fs/promises';
 import { dirname, extname, resolve, sep } from 'node:path';
-import { WebSocket, WebSocketServer } from 'ws';
+import { WebSocketServer } from 'ws';
 import { WorldRuntime, type WorldRuntimeContext, type WorldRuntimeEnv } from './world.ts';
 
 const databasePath = resolve(process.env.DATABASE_PATH || './data/iran-rp.sqlite');
@@ -205,7 +206,7 @@ function rejectUpgrade(socket: Duplex, response: Response): void {
 }
 
 httpServer.on('upgrade', (incoming, socket, head) => {
-  socket.setNoDelay(true);
+  (socket as NetSocket).setNoDelay(true);
   let request: Request;
   try {
     request = toRequest(incoming);
@@ -220,7 +221,7 @@ httpServer.on('upgrade', (incoming, socket, head) => {
       return;
     }
     websocketServer.handleUpgrade(incoming, socket, head, (client) => {
-      world.attachSocket(client as unknown as WebSocket, admission);
+      world.attachSocket(client as unknown as globalThis.WebSocket, admission);
       websocketServer.emit('connection', client, incoming);
     });
   }).catch((error) => {
