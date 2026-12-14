@@ -512,6 +512,7 @@ function createCar(spec, x, z) {
       wheel.add(rim);
       wheel.position.set(side * (spec.width / 2 + 0.015), 0.43, axle * (spec.length * 0.34));
       group.add(wheel);
+      wheel.userData.front = axle === -1;
       wheels.push(wheel);
     }
   }
@@ -696,6 +697,16 @@ function updateAudio() {
 }
 
 function startGame() {
+  firstPerson = false;
+  playerYaw = 0;
+  viewYawOffset = 0;
+  viewPitch = 0;
+  playerVerticalSpeed = 0;
+  playerOnGround = true;
+  currentVehicle = null;
+  input.keys = Object.create(null);
+  input.stickX = input.stickY = 0;
+  input.jump = input.run = input.gas = input.brake = false;
   gameScreen.hidden = false;
   $('#hud-name').textContent = playerName;
   $('#mobile-controls').dataset.handed = settings.handed;
@@ -760,6 +771,8 @@ function exitToMenu() {
   camera = null;
   cars = [];
   obstacles = [];
+  player = null;
+  playerModel = null;
   $('#game-canvas').width = 1;
   $('#game-canvas').height = 1;
   gameScreen.hidden = true;
@@ -840,7 +853,10 @@ function updateVehicle(dt) {
   }
   car.group.position.set(car.x, 0, car.z);
   car.group.rotation.y = car.yaw;
-  car.wheels.forEach((wheel) => { wheel.rotation.x += car.speed * dt / 0.39; });
+  car.wheels.forEach((wheel) => {
+    wheel.rotation.x += car.speed * dt / 0.39;
+    if (wheel.userData.front) wheel.rotation.y = steer * 0.28;
+  });
   $('#vehicle-speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).toLocaleString('fa-IR');
   viewYawOffset *= Math.exp(-0.15 * dt);
 }
@@ -939,6 +955,7 @@ function gameLoop(now) {
 }
 
 $('#settings-button').addEventListener('click', showSettings);
+$('#view-toggle').addEventListener('click', toggleCamera);
 $('#pause-button').addEventListener('click', openPause);
 $('#resume-button').addEventListener('click', resumeGame);
 $('#pause-settings').addEventListener('click', showSettings);
@@ -946,7 +963,7 @@ $('#exit-button').addEventListener('click', exitToMenu);
 $('#map-toggle').addEventListener('click', () => { $('#minimap-wrap').hidden = !$('#minimap-wrap').hidden; });
 $('#touch-view').addEventListener('click', toggleCamera);
 $('#touch-use').addEventListener('click', enterOrExitVehicle);
-$('#touch-jump').addEventListener('pointerdown', (event) => { event.preventDefault(); input.jump = true; });
+$('#touch-jump').addEventListener('pointerdown', (event) => { event.preventDefault(); if (!currentVehicle) input.jump = true; });
 $('#touch-run').addEventListener('pointerdown', (event) => { event.preventDefault(); input.run = true; });
 $('#touch-run').addEventListener('pointerup', () => { input.run = false; });
 $('#touch-run').addEventListener('pointercancel', () => { input.run = false; });
@@ -958,6 +975,7 @@ $('#touch-brake').addEventListener('pointerup', () => { input.brake = false; });
 $('#touch-brake').addEventListener('pointercancel', () => { input.brake = false; });
 
 addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !modal.hidden) { closeModal(); return; }
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.code)) event.preventDefault();
   input.keys[event.code] = true;
