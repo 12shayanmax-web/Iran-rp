@@ -660,7 +660,7 @@ document.addEventListener('pointerlockchange', () => {
   }
 });
 renderer.domElement.addEventListener('click', () => {
-  if (ui.playing && !ui.menu && !ui.chatOpen && !controlsActive()) lock();
+  if (!touchMode && ui.playing && !ui.menu && !ui.chatOpen && !controlsActive()) lock();
 });
 document.addEventListener('mousedown', (event) => {
   if (!controlsActive() || ui.menu || ui.chatOpen || !me) return;

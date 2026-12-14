@@ -1098,7 +1098,7 @@ export class City {
         ),
       );
     // Desktop uses the supplied optimized GLB vehicles. Phones keep the tiny procedural cars.
-    if (quality === 'mobile') {
+    if (this.mobileMode) {
       this.car(-10, -20, '#596b66', 0);
       this.car(11.5, 38, '#8e8470', Math.PI);
       this.car(8.5, -29, '#46545c', Math.PI / 2);
