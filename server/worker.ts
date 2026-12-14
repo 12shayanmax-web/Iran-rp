@@ -1,6 +1,6 @@
 import { maybeMarkdown } from './markdown-negotiation.ts';
 import { DurableObject } from 'cloudflare:workers';
-import { WorldRuntime, type WorldContext, type WorldRuntimeEnv } from './world.ts';
+import { WorldRuntime, type WorldRuntimeContext, type WorldRuntimeEnv } from './world.ts';
 
 type WorkerEnv = Env & {
   ADMIN_TOKEN?: string;
@@ -13,7 +13,7 @@ export class World extends DurableObject<WorkerEnv> {
 
   constructor(ctx: DurableObjectState, env: WorkerEnv) {
     super(ctx, env);
-    this.runtime = new WorldRuntime(ctx as unknown as WorldContext, env as unknown as WorldRuntimeEnv);
+    this.runtime = new WorldRuntime(ctx as unknown as WorldRuntimeContext, env as unknown as WorldRuntimeEnv);
   }
 
   async fetch(request: Request): Promise<Response> {
