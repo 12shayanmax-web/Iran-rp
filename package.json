@@ -14,7 +14,7 @@
     "start": "npm run start:render",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.worker.json",
     "test": "node --import tsx --test tests/*.test.ts",
-    "check": "npm run typecheck && npm test && node --import tsx scripts/smoke-production.ts && wrangler deploy --dry-run --outdir /tmp/openrp-dryrun",
+    "check": "npm run typecheck && npm test && node --import tsx scripts/smoke-production.ts && node --import tsx --test tests/render.test.ts && wrangler deploy --dry-run --outdir /tmp/openrp-dryrun",
     "format": "prettier --write .",
     "test:production": "npm run build && node --import tsx scripts/smoke-production.ts",
     "analytics": "node --import tsx scripts/observe.ts analytics --url http://localhost:8787",
