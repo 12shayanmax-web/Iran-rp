@@ -2308,6 +2308,12 @@ small {
   letter-spacing: 0;
 }
 @media (max-width: 700px) {
+  .entry {
+    background:
+      radial-gradient(ellipse at 82% 16%, #ec789f29, transparent 36%),
+      linear-gradient(90deg, #17192cf2 0%, #17192cce 55%, #17192c7a 100%),
+      linear-gradient(135deg, #171a31, #29213a 58%, #202e42);
+  }
   .fullscreen-toggle {
     padding: 0.45rem 0.55rem;
   }
