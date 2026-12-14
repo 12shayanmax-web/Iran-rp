@@ -68,6 +68,7 @@ export class UI {
   lastMenuKey = '';
   username?: string;
   accountBusy = false;
+  private joinPending = false;
   voice: VoiceStatus = {
     connected: false,
     microphone: 'off',
@@ -106,13 +107,24 @@ export class UI {
       <div id="viewport" aria-label="Union District 3D game"></div>
       <div class="film-grain" aria-hidden="true"></div>
       <section id="entry" class="entry">
-        <header class="entry-header"><div class="brandmark">R<span>●</span></div><div class="entry-edition">OPEN SOURCE<br><b>CITY ROLEPLAY</b></div><div class="version">ALPHA ${VERSION}</div></header>
+        <header class="entry-header"><div class="brandmark">R<span>●</span></div><div class="entry-edition">OPEN SOURCE<br><b>CITY ROLEPLAY</b></div><div class="version">ALPHA ${VERSION}</div><button type="button" class="fullscreen-toggle" data-action="fullscreen" aria-label="Enter full screen"><span aria-hidden="true">⛶</span><small data-fullscreen-label>FULL SCREEN</small></button></header>
         <div class="entry-panel"><div class="eyebrow"><span class="status-dot"></span> UNION DISTRICT / MULTIPLAYER</div><h1>IRAN<span>RP</span><span class="title-period">.</span></h1><p class="entry-tagline">Another city. Your own story.</p><p class="entry-free">FREE TO PLAY · NO DOWNLOAD · PUBLIC ALPHA</p>
-          <div class="entry-rule"></div><div class="entry-tabs"><button data-action="entry-login" aria-pressed="true">Sign in</button><button data-action="entry-register" aria-pressed="false">Create account</button><button data-action="entry-guest" aria-pressed="false">Guest</button></div><div id="password-row" hidden><label class="field-label" for="server-password">SERVER PASSWORD</label><input id="server-password" type="password" autocomplete="current-password"></div><div id="account-content">${this.accountForm('login', 'entry')}</div><form id="join-form" hidden><label class="field-label" for="player-name">YOUR ROLEPLAY NAME</label><input id="player-name" name="name" minlength="2" maxlength="24" required autocomplete="nickname" placeholder="Choose a name" value="${escape(localStorage.getItem('openrp-name') ?? '')}"><button id="join-button" class="primary join-button" type="submit"><span>Enter as guest</span><span>↗</span></button><p class="account-help">Create an account later to keep this guest's belongings across browsers.</p></form>
+          <div class="entry-rule"></div><div class="entry-tabs"><button data-action="entry-login" aria-pressed="true">Sign in</button><button data-action="entry-register" aria-pressed="false">Create account</button><button data-action="entry-guest" aria-pressed="false">Guest</button></div><div id="password-row" hidden><label class="field-label" for="server-password">SERVER PASSWORD</label><input id="server-password" type="password" autocomplete="current-password"></div><div id="account-content">${this.accountForm('login', 'entry')}</div><form id="join-form" hidden><label class="field-label" for="player-name">YOUR ROLEPLAY NAME</label><input id="player-name" name="name" minlength="2" maxlength="24" required autocomplete="nickname" placeholder="Choose a name" value="${escape(localStorage.getItem('openrp-name') ?? '')}"><button id="join-button" class="primary join-button" type="button"><span>Enter as guest</span><span>↗</span></button><p class="account-help">Create an account later to keep this guest's belongings across browsers.</p></form>
           <p class="entry-consent">By joining, follow the <a href="/rules.html" target="_blank" rel="noopener">community rules</a>. Text chat is logged. <a href="/rules.html#privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://github.com/12shayanmax-web/Iran-rp" target="_blank" rel="noopener">Source</a></p><p id="join-status" class="entry-status" role="status">Connecting to the district…</p><div class="entry-options"><button data-menu="help">How to play <span>↗</span></button><button data-menu="settings">Settings <span>⚙</span></button></div>
         </div>
         <div class="entry-location"><span class="location-line"></span><span>01 / UNION SQUARE<small>A city with room for you.</small></span></div>
         <footer class="entry-footer"><span>JOBS. PROPERTY. PHYSICS. POSSIBILITIES.</span><span>DESKTOP · KEYBOARD & MOUSE</span></footer>
+      </section>
+      <section id="join-loading" class="join-loading" hidden role="status" aria-live="polite">
+        <div class="loading-card">
+          <div class="loading-mark">IRAN<span>RP</span></div>
+          <span class="eyebrow">WELCOME TO THE CITY</span>
+          <h2>Entering the district</h2>
+          <p id="loading-message">Connecting to Iran RP…</p>
+          <div class="loading-track" aria-hidden="true"><i></i></div>
+          <small class="loading-label">CONNECTING TO CITY SERVER</small>
+        </div>
+        <p class="loading-credit" dir="rtl">ساخته شده توسط Shayan_ZP</p>
       </section>
       <div id="hud" hidden>
         <div class="hud-top"><div class="district-label"><span class="status-dot"></span><span id="district">Union Square</span><small>UNION DISTRICT</small></div><div class="server-chip"><span id="online">ONLINE</span><i></i><span id="ping">— ms</span></div></div>
@@ -149,6 +161,19 @@ export class UI {
         this.clickAction(button.dataset.action, button.dataset.target ?? '', button.dataset.value);
     });
     this.el('close-menu').addEventListener('click', () => this.close());
+    this.el('join-button').addEventListener('click', () => {
+      (this.el('join-form') as HTMLFormElement).requestSubmit();
+    });
+    this.root.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' || event.isComposing || event.repeat) return;
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || !target.form) return;
+      const form = target.form;
+      if (form.id !== 'join-form' && !form.dataset.account) return;
+      event.preventDefault();
+      form.requestSubmit();
+    });
+    document.addEventListener('fullscreenchange', () => this.updateFullscreenControls());
     this.el('overlay').addEventListener('keydown', (event) => {
       if (event.key !== 'Tab') return;
       // Tab navigates the dialog; it must not trigger the in-game player-list shortcut.
@@ -182,8 +207,18 @@ export class UI {
     });
     this.el('join-form').addEventListener('submit', (event) => {
       event.preventDefault();
-      const name = this.input('player-name').value.trim();
-      if (name.length < 2) return;
+      const form = this.el('join-form') as HTMLFormElement;
+      if (this.joinPending || !form.reportValidity()) return;
+      const nameInput = this.input('player-name');
+      const name = nameInput.value.trim();
+      if (name.length < 2) {
+        nameInput.setCustomValidity('Use at least two characters.');
+        nameInput.reportValidity();
+        nameInput.setCustomValidity('');
+        return;
+      }
+      this.joinPending = true;
+      this.showLoading('Connecting to Iran RP…');
       this.onConnect(name, this.input('server-password').value);
     });
     this.input('chat-input').addEventListener('input', () => this.updateChatChannel());
@@ -264,7 +299,40 @@ export class UI {
     (this.el('join-button') as HTMLButtonElement).disabled = busy;
     this.setAccountBusy(busy);
   }
+  showLoading(message: string): void {
+    this.text('loading-message', message);
+    this.el('join-loading').hidden = false;
+  }
+  updateLoading(message: string): void {
+    this.text('loading-message', message);
+  }
+  hideLoading(): void {
+    this.el('join-loading').hidden = true;
+    this.joinPending = false;
+  }
+  private updateFullscreenControls(): void {
+    const active = !!document.fullscreenElement;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-action="fullscreen"]')) {
+      button.setAttribute('aria-label', active ? 'Exit full screen' : 'Enter full screen');
+      button.setAttribute('aria-pressed', String(active));
+      const label = button.querySelector<HTMLElement>('[data-fullscreen-label]');
+      if (label) label.textContent = active ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+      else button.textContent = active ? 'Exit full screen' : 'Enter full screen';
+    }
+  }
+  private async toggleFullscreen(): Promise<void> {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else {
+        if (!document.fullscreenEnabled) throw new Error('Fullscreen is unavailable');
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+      }
+    } catch {
+      this.notice('Full-screen mode is not available in this browser.', 'error');
+    }
+  }
   connected(): void {
+    this.hideLoading();
     this.playing = true;
     this.el('entry').hidden = true;
     this.el('hud').hidden = false;
@@ -290,6 +358,7 @@ export class UI {
     this.text('contract-hud-detail', '');
   }
   disconnected(reason: string): void {
+    this.hideLoading();
     this.playing = false;
     this.clearSession();
     this.el('entry').hidden = false;
@@ -661,7 +730,7 @@ export class UI {
       html = `<div class="section-heading"><span class="eyebrow">UNDERWORLD WORK</span><h2>Contracts.</h2><p>Fund an offer while standing within 3 metres of a hitman with a clear view. Offers expire after 30 seconds; accepted contracts last ten minutes. City laws still apply.</p></div><h3>Your offers and assignments</h3>${this.contracts.length ? this.contracts.map((c) => `<article class="catalog-card pocket-card"><h3>${escape(c.targetName)}</h3><p>Customer: ${escape(c.customerName)}<br>Hitman: ${escape(c.hitmanName)}</p><p>${money(c.price)} reserved · ${c.status === 'offered' ? 'Awaiting acceptance' : c.status === 'active' ? 'Active assignment' : c.status === 'refund' ? 'Refund waiting for wallet space' : 'Payout waiting for wallet space'}${['offered', 'active'].includes(c.status) ? ` · <span data-contract-end="${c.expires}">${Math.max(0, Math.ceil((c.expires - s.time) / 1000))}s</span>` : ''}</p><div class="context-actions">${c.hitman === p.id && c.status === 'offered' ? `<button data-action="contract-accept" data-target="${c.id}">Accept contract</button>` : ''}${['offered', 'active'].includes(c.status) ? `<button data-action="contract-cancel" data-target="${c.id}">Cancel and refund</button>` : ''}</div></article>`).join('') : '<p>No offers or assignments. Completed payments leave this list.</p>'}<section class="evidence-section"><h3>Request a contract</h3><p>Payment is reserved immediately. Cancellation, expiry or participant departure refunds the customer. Only the assigned hitman’s kill earns payment. Customer requests have a five-minute cooldown.</p>${hitmen.length ? `<form data-contract-request><label class="field-label" for="contract-hitman">HITMAN</label><select id="contract-hitman" name="hitman" required><option value="" disabled selected>Choose a hitman</option>${options(hitmen)}</select><label class="field-label" for="contract-target">TARGET</label><select id="contract-target" name="target" required><option value="" disabled selected>Choose a resident</option>${options(s.players.filter((v) => v.id !== p.id && !v.deadUntil && !v.arrestedUntil))}</select><label class="field-label" for="contract-price">PAYMENT IN DOLLARS</label><input id="contract-price" name="price" type="number" min="250" max="${Math.min(50000, p.money)}" value="${Math.min(500, p.money)}" step="1" required><p class="muted">The customer, hitman and target must be different residents.</p><button id="contract-submit" type="submit" ${p.deadUntil || p.arrestedUntil || p.money < 250 ? 'disabled' : ''}>Fund offer</button></form>` : '<p>No available hitmen. A resident can choose Hitman in Jobs.</p>'}</section>`;
     }
     if (this.menu === 'pause')
-      html = `<div class="section-heading"><span class="eyebrow">UNION DISTRICT</span><h2>You’re still in the city.</h2><p>Multiplayer continues while this menu is open.</p></div><button class="primary" data-action="resume">Return to the streets ↗</button><div class="pause-links"><button data-menu="jobs">Find a job</button><button data-menu="build">Build something</button><button data-menu="help">Read the field guide</button></div><p class="muted">Invite friends with this server address: <code>${escape(location.origin)}</code></p>${this.voiceControls()}`;
+      html = `<div class="section-heading"><span class="eyebrow">UNION DISTRICT</span><h2>You’re still in the city.</h2><p>Multiplayer continues while this menu is open.</p></div><button class="primary" data-action="resume">Return to the streets ↗</button><div class="pause-links"><button data-menu="jobs">Find a job</button><button data-menu="build">Build something</button><button data-menu="help">Read the field guide</button><button data-action="fullscreen">Enter full screen</button></div><p class="muted">Invite friends with this server address: <code>${escape(location.origin)}</code></p>${this.voiceControls()}`;
     if (this.menu === 'jobs' && p && s) {
       const job = JOBS[this.selectedJob],
         count = s.players.filter((v) => v.job === this.selectedJob).length;
@@ -862,6 +931,10 @@ export class UI {
       <div class="context-actions">${target.id !== p.id ? `<button data-action="direct-message" data-target="${id}">Message ${escape(target.name)}</button>` : ''}<button data-menu="players">Back to players</button><button class="voice-mute" data-action="voice-mute" data-target="${id}">Mute</button><small data-voice-speaker="${id}"></small></div>`;
   }
   clickAction(action: string, target: string, value?: string): void {
+    if (action === 'fullscreen') {
+      void this.toggleFullscreen();
+      return;
+    }
     if (action === 'entry-login' || action === 'entry-register' || action === 'entry-guest') {
       this.entryMode(action.slice(6) as 'login' | 'register' | 'guest');
       return;
