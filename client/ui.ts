@@ -36,7 +36,7 @@ export interface Settings {
   voiceVolume: number;
   sensitivity: number;
   fov: number;
-  quality: 'low' | 'high';
+  quality: 'low' | 'high' | 'mobile';
 }
 const icons: Record<string, string> = {
   jobs: '◎',
@@ -96,7 +96,7 @@ export class UI {
         voiceVolume: 0.8,
         sensitivity: 1,
         fov: 80,
-        quality: 'high',
+        quality: window.matchMedia('(pointer: coarse)').matches ? 'mobile' : 'high',
         ...JSON.parse(localStorage.getItem('openrp-settings') ?? '{}'),
       };
     } catch {
@@ -141,6 +141,21 @@ export class UI {
         <div class="minimap-wrap"><canvas id="minimap" width="300" height="240" aria-label="District minimap"></canvas><span>N ↑</span></div>
         <div id="weapon-strip"></div><div id="chat" class="chat"><div id="chat-lines" aria-live="polite"></div><form id="chat-form" hidden><span id="chat-channel">LOCAL</span><input id="chat-input" maxlength="240" autocomplete="off" aria-label="Chat message" placeholder="Message nearby players, or /ooc for everyone"><kbd>↵</kbd></form></div>
         <div id="death" hidden></div><div id="damage" aria-hidden="true"></div>
+        <div id="touch-controls" class="touch-controls" aria-label="Touch controls">
+          <div id="touch-look" class="touch-look" aria-hidden="true"></div>
+          <div id="touch-joystick" class="touch-joystick" aria-label="Move">
+            <span class="touch-joystick-ring"></span><span id="touch-stick" class="touch-stick"></span>
+          </div>
+          <div class="touch-actions">
+            <button id="touch-use" type="button">USE</button>
+            <button id="touch-jump" type="button">JUMP</button>
+            <button id="touch-fire" type="button">FIRE</button>
+            <button id="touch-sprint" type="button">RUN</button>
+            <button id="touch-reload" type="button">RELOAD</button>
+            <button id="touch-weapon" type="button">WEAPON</button>
+          </div>
+          <button id="touch-pause" class="touch-pause" type="button" data-menu="pause">MENU</button>
+        </div>
       </div>
       <div id="overlay" class="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-label="Game menu"><header class="modal-top"><div class="mini-brand">IRAN<span>RP</span></div><span id="modal-subtitle">UNION DISTRICT</span><button id="close-menu" class="close-button" aria-label="Close menu">✕ <kbd>ESC</kbd></button></header><div class="modal-body"><nav id="menu-nav"></nav><main id="menu-content" tabindex="0" aria-label="Menu content"></main></div><footer class="modal-footer"><span id="menu-footer">Your city. Your rules.</span><span>IRAN RP ${VERSION}</span></footer></section></div>
       <div class="hud-feed">
@@ -716,7 +731,8 @@ export class UI {
       .join('');
     this.text(
       'menu-footer',
-      p ? `${p.name} · ${JOBS[p.job].name} · ${money(p.money)}` : 'Keyboard & mouse required',
+      p ? `${p.name} · ${JOBS[p.job].name} · ${money(p.money)}` :
+        navigator.maxTouchPoints > 0 ? 'Touch controls available' : 'Keyboard & mouse required',
     );
     let html = '';
     if (this.menu === 'contracts' && p && s) {
@@ -811,7 +827,7 @@ export class UI {
         : `<div class="section-heading"><span class="eyebrow">SAVE YOUR RESIDENT</span><h2>Make yourself at home.</h2><p>Create an account to keep this guest’s inventory, props and property across browsers.</p></div>${this.accountForm('register', 'menu')}<button class="subtle" data-action="account-signout">Return to sign in</button>`;
     if (this.menu === 'help') html = guideHtml(this.playing);
     if (this.menu === 'settings')
-      html = `<div class="section-heading"><span class="eyebrow">MAKE IT YOURS</span><h2>Settings.</h2><p>Saved on this browser.</p></div><div class="settings-list"><label>Sound volume<output>${Math.round(this.settings.volume * 100)}%</output><input aria-label="Sound volume" data-setting="volume" type="range" min="0" max="1" step="0.05" value="${this.settings.volume}"></label><label>Voice volume<output>${Math.round(this.settings.voiceVolume * 100)}%</output><input aria-label="Voice volume" data-setting="voiceVolume" type="range" min="0" max="1" step="0.05" value="${this.settings.voiceVolume}"></label><label>Mouse sensitivity<output>${this.settings.sensitivity}</output><input aria-label="Mouse sensitivity" data-setting="sensitivity" type="range" min="0.2" max="2.5" step="0.1" value="${this.settings.sensitivity}"></label><label>Field of view<output>${this.settings.fov}</output><input aria-label="Field of view" data-setting="fov" type="range" min="65" max="105" step="1" value="${this.settings.fov}"></label><label>Graphics quality<select aria-label="Graphics quality" data-setting="quality"><option value="high" ${this.settings.quality === 'high' ? 'selected' : ''}>High · soft shadows</option><option value="low" ${this.settings.quality === 'low' ? 'selected' : ''}>Low · better performance</option></select></label></div><p class="muted">For smoother play on integrated graphics, choose Low. A mouse and keyboard are required.</p>${this.voiceControls()}`;
+      html = `<div class="section-heading"><span class="eyebrow">MAKE IT YOURS</span><h2>Settings.</h2><p>Saved on this browser.</p></div><div class="settings-list"><label>Sound volume<output>${Math.round(this.settings.volume * 100)}%</output><input aria-label="Sound volume" data-setting="volume" type="range" min="0" max="1" step="0.05" value="${this.settings.volume}"></label><label>Voice volume<output>${Math.round(this.settings.voiceVolume * 100)}%</output><input aria-label="Voice volume" data-setting="voiceVolume" type="range" min="0" max="1" step="0.05" value="${this.settings.voiceVolume}"></label><label>Mouse sensitivity<output>${this.settings.sensitivity}</output><input aria-label="Mouse sensitivity" data-setting="sensitivity" type="range" min="0.2" max="2.5" step="0.1" value="${this.settings.sensitivity}"></label><label>Field of view<output>${this.settings.fov}</output><input aria-label="Field of view" data-setting="fov" type="range" min="65" max="105" step="1" value="${this.settings.fov}"></label><label>Graphics quality<select aria-label="Graphics quality" data-setting="quality"><option value="high" ${this.settings.quality === 'high' ? 'selected' : ''}>High · soft shadows</option><option value="low" ${this.settings.quality === 'low' ? 'selected' : ''}>Low · better performance</option><option value="mobile" ${this.settings.quality === 'mobile' ? 'selected' : ''}>Mobile · low power</option></select></label></div><p class="muted">Mobile mode lowers render resolution, disables expensive effects and limits rendering to 30 FPS. Touch controls appear on phones and tablets.</p>${this.voiceControls()}`;
     this.el('menu-content').innerHTML = html;
     for (const draft of contractDraft) {
       const field = document.getElementById(draft.id);

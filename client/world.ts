@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { BLOCKS, BUILDINGS, FLOOR_HEIGHT, MAP_BOUND, ROOMS, toWorld, type Building } from '../shared/map.ts';
 import type { Door, Vec3 } from '../shared/types.ts';
 
@@ -353,15 +354,20 @@ export class City {
   sun: THREE.DirectionalLight;
   private skyMaterial!: THREE.ShaderMaterial;
   private highDetail = true;
+  private mobileMode = false;
   private interiorLights: THREE.SpotLight[] = [];
-  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
+  constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer, quality: 'low' | 'high' | 'mobile' = 'high') {
     this.scene = scene;
-    const environment = new RoomEnvironment();
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(environment, 0.03).texture;
-    scene.environmentIntensity = 0.3;
-    environment.dispose();
-    pmrem.dispose();
+    this.highDetail = quality === 'high';
+    this.mobileMode = quality === 'mobile';
+    if (!this.mobileMode) {
+      const environment = new RoomEnvironment();
+      const pmrem = new THREE.PMREMGenerator(renderer);
+      scene.environment = pmrem.fromScene(environment, 0.03).texture;
+      scene.environmentIntensity = 0.3;
+      environment.dispose();
+      pmrem.dispose();
+    } else scene.environment = null;
     scene.background = new THREE.Color('#acb8b5');
     scene.fog = new THREE.FogExp2('#acb8b5', 0.006);
     scene.add(new THREE.HemisphereLight('#d2e0e3', '#6b6450', 2.25));
@@ -1091,10 +1097,17 @@ export class City {
           new THREE.LineBasicMaterial({ color: '#51564c' }),
         ),
       );
-    // Original parked cars; no vehicle controls are implied.
-    this.car(-10, -20, '#596b66', 0);
-    this.car(11.5, 38, '#8e8470', Math.PI);
-    this.car(8.5, -29, '#46545c', Math.PI / 2);
+    // Desktop uses the supplied optimized GLB vehicles. Phones keep the tiny procedural cars.
+    if (quality === 'mobile') {
+      this.car(-10, -20, '#596b66', 0);
+      this.car(11.5, 38, '#8e8470', Math.PI);
+      this.car(8.5, -29, '#46545c', Math.PI / 2);
+    } else {
+      this.loadVehicle('/models/vehicle-a.glb.gz', -10, -20, 0, 2.15, () => this.car(-10, -20, '#596b66', 0));
+      this.loadVehicle('/models/vehicle-b.glb.gz', 11.5, 38, Math.PI, 2.15, () => this.car(11.5, 38, '#8e8470', Math.PI));
+      this.car(8.5, -29, '#46545c', Math.PI / 2);
+      this.loadVehicle('/models/roadster-bicycle.glb.gz', -13.5, 16, Math.PI / 2, 1, undefined);
+    }
     this.sign('UNION DISTRICT', 0, 4.6, 69, 12, 1.15, '#485a57', Math.PI, 'bold 72px Georgia');
     for (const x of [-6.4, 6.4]) this.box(x, 2.4, 69.2, 0.4, 4.8, 0.4, 'metal');
   }
@@ -1148,6 +1161,40 @@ export class City {
           new THREE.Euler((rand() - 0.5) * Math.PI, rand() * Math.PI * 2, rand() * Math.PI),
         );
       }
+    }
+  }
+  private async loadVehicle(
+    path: string,
+    x: number,
+    z: number,
+    rotation: number,
+    scale: number,
+    fallback?: () => void,
+  ): Promise<void> {
+    try {
+      if (typeof DecompressionStream === 'undefined') throw new Error('Gzip decompression is unavailable');
+      const response = await fetch(path, { cache: 'force-cache' });
+      if (!response.ok) throw new Error(`Could not load ${path}`);
+      const compressed = await response.arrayBuffer();
+      const stream = new Blob([compressed]).stream().pipeThrough(new DecompressionStream('gzip'));
+      const buffer = await new Response(stream).arrayBuffer();
+      const gltf = await new GLTFLoader().parseAsync(buffer, '/models/');
+      const root = gltf.scene;
+      root.scale.multiplyScalar(scale);
+      root.rotation.y = rotation;
+      root.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.castShadow = this.highDetail;
+        object.receiveShadow = false;
+        if (!object.geometry.getAttribute('normal')) object.geometry.computeVertexNormals();
+        object.geometry.computeBoundingSphere();
+      });
+      const bounds = new THREE.Box3().setFromObject(root);
+      if (!Number.isFinite(bounds.min.y)) throw new Error(`Invalid model bounds for ${path}`);
+      root.position.set(x, -bounds.min.y, z);
+      this.scene.add(root);
+    } catch {
+      fallback?.();
     }
   }
   car(x: number, z: number, color: string, rot: number): void {
@@ -1498,9 +1545,12 @@ export class City {
       visual.angle = d.open ? -Math.PI * 0.48 : 0;
     }
   }
-  setQuality(quality: 'low' | 'high'): void {
+  setQuality(quality: 'low' | 'high' | 'mobile'): void {
     this.highDetail = quality === 'high';
+    this.mobileMode = quality === 'mobile';
     this.skyMaterial.uniforms.detail.value = this.highDetail ? 1 : 0;
+    this.fountainDrops.visible = !this.mobileMode && this.highDetail;
+    this.fountainRipples.visible = !this.mobileMode;
   }
   update(time: number, dt: number, focus: Vec3): void {
     for (const lamp of this.interiorLights) {
@@ -1520,9 +1570,9 @@ export class City {
     for (const visual of this.doors.values())
       visual.pivot.rotation.y = THREE.MathUtils.damp(visual.pivot.rotation.y, visual.angle, 12, dt);
     const nearFountain = focus.x * focus.x + (focus.z - 9) ** 2 < 60 ** 2;
-    this.fountainDrops.visible = nearFountain && this.highDetail;
-    this.fountainRipples.visible = nearFountain;
-    if (!nearFountain) return;
+    this.fountainDrops.visible = nearFountain && this.highDetail && !this.mobileMode;
+    this.fountainRipples.visible = nearFountain && !this.mobileMode;
+    if (!nearFountain || this.mobileMode) return;
     const pos = this.water.geometry.attributes.position;
     for (let i = 0; i < pos.count; i++)
       pos.setZ(i, Math.sin(pos.getX(i) * 5 + time * 2) * Math.cos(pos.getY(i) * 4 - time) * 0.018);
