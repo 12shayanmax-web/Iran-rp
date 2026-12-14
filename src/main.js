@@ -803,7 +803,7 @@ function collidesWithWorld(x, z, radius, ignoreCar = null) {
     if (car === ignoreCar || car === currentVehicle) continue;
     const dx = x - car.x;
     const dz = z - car.z;
-    if (dx * dx + dz * dz < 2.4 * 2.4) return true;
+    if (dx * dx + dz * dz < 2.15 * 2.15) return true;
   }
   return false;
 }
@@ -811,7 +811,7 @@ function collidesWithWorld(x, z, radius, ignoreCar = null) {
 function nearestCar() {
   if (!player || currentVehicle) return null;
   let best = null;
-  let bestDistance = 5.5;
+  let bestDistance = 7.4;
   for (const car of cars) {
     if (car.occupied) continue;
     const dx = car.x - player.position.x;
@@ -836,7 +836,7 @@ function enterOrExitVehicle() {
     car.occupied = false;
     currentVehicle = null;
     playerYaw = car.yaw;
-    cameraYaw = 0;
+    cameraYaw = car.yaw;
     $('#vehicle-hud').hidden = true;
     $('#drive-actions').hidden = true;
     $('#mobile-controls').classList.remove('is-driving');
@@ -849,7 +849,7 @@ function enterOrExitVehicle() {
     car.occupied = true;
     car.speed = 0;
     playerModel.visible = false;
-    cameraYaw = 0;
+    cameraYaw = car.yaw;
     $('#vehicle-hud').hidden = false;
     $('#drive-actions').hidden = false;
     $('#mobile-controls').classList.add('is-driving');
@@ -909,6 +909,7 @@ function startGame() {
   firstPerson = false;
   playerYaw = 0;
   cameraYaw = 0;
+  walkPhase = 0;
   viewPitch = 0;
   playerVerticalSpeed = 0;
   playerOnGround = true;
@@ -947,6 +948,7 @@ function startGame() {
 
 function toggleCamera() {
   firstPerson = !firstPerson;
+  if (playerModel && !currentVehicle) playerModel.visible = !firstPerson;
   notify(firstPerson ? 'نمای اول‌شخص' : 'نمای سوم‌شخص');
 }
 
@@ -999,10 +1001,10 @@ function updatePlayer(dt) {
   const moveForward = (key.KeyW || key.ArrowUp ? 1 : 0) - (key.KeyS || key.ArrowDown ? 1 : 0) - input.stickY;
   const length = Math.hypot(moveX, moveForward);
   if (length > 0.08) {
-    const sideX = Math.cos(playerYaw + cameraYaw);
-    const sideZ = -Math.sin(playerYaw + cameraYaw);
-    const forwardX = -Math.sin(playerYaw + cameraYaw);
-    const forwardZ = -Math.cos(playerYaw + cameraYaw);
+    const sideX = Math.cos(cameraYaw);
+    const sideZ = -Math.sin(cameraYaw);
+    const forwardX = -Math.sin(cameraYaw);
+    const forwardZ = -Math.cos(cameraYaw);
     let dx = (sideX * moveX + forwardX * moveForward) / Math.max(1, length);
     let dz = (sideZ * moveX + forwardZ * moveForward) / Math.max(1, length);
     const speed = (key.ShiftLeft || key.ShiftRight || input.run) ? 5.8 : 3.5;
@@ -1028,6 +1030,23 @@ function updatePlayer(dt) {
     playerOnGround = true;
   }
   player.rotation.y = playerYaw;
+  const parts = player.userData.parts;
+  const moving = length > 0.08;
+  if (moving) {
+    walkPhase += dt * ((key.ShiftLeft || key.ShiftRight || input.run) ? 11 : 7.5);
+    const stride = Math.sin(walkPhase) * 0.52;
+    parts.leftLeg.rotation.x = stride;
+    parts.rightLeg.rotation.x = -stride;
+    parts.leftArm.rotation.x = -stride * 0.72;
+    parts.rightArm.rotation.x = stride * 0.72;
+    parts.torso.rotation.z = Math.sin(walkPhase * 2) * 0.025;
+  } else {
+    parts.leftLeg.rotation.x = lerp(parts.leftLeg.rotation.x, 0, Math.min(1, dt * 10));
+    parts.rightLeg.rotation.x = lerp(parts.rightLeg.rotation.x, 0, Math.min(1, dt * 10));
+    parts.leftArm.rotation.x = lerp(parts.leftArm.rotation.x, 0, Math.min(1, dt * 10));
+    parts.rightArm.rotation.x = lerp(parts.rightArm.rotation.x, 0, Math.min(1, dt * 10));
+    parts.torso.rotation.z = lerp(parts.torso.rotation.z, 0, Math.min(1, dt * 10));
+  }
 }
 
 function updateVehicle(dt) {
@@ -1047,10 +1066,12 @@ function updateVehicle(dt) {
   car.speed = clamp(car.speed, -maxReverse, maxForward);
   if (Math.abs(car.speed) < 0.035 && throttle === 0) car.speed = 0;
 
-  const speedRatio = Math.min(1, Math.abs(car.speed) / 5.5);
-  if (Math.abs(car.speed) > 0.15) {
-    car.yaw += steer * car.turnRate * (0.18 + speedRatio) * Math.sign(car.speed) * dt;
+  const speedRatio = Math.min(1, Math.abs(car.speed) / 8);
+  const previousYaw = car.yaw;
+  if (Math.abs(car.speed) > 0.12) {
+    car.yaw += steer * car.turnRate * (0.12 + speedRatio) * Math.sign(car.speed) * dt;
   }
+  cameraYaw += car.yaw - previousYaw;
   const dx = -Math.sin(car.yaw) * car.speed * dt;
   const dz = -Math.cos(car.yaw) * car.speed * dt;
   const nextX = car.x + dx;
@@ -1067,37 +1088,40 @@ function updateVehicle(dt) {
     if (wheel.userData.front) wheel.rotation.y = steer * 0.28;
   });
   $('#vehicle-speed').textContent = String(Math.round(Math.abs(car.speed) * 3.6)).toLocaleString('fa-IR');
-  cameraYaw *= Math.exp(-0.15 * dt);
 }
 
 function updateCamera(dt) {
-  let actorPosition;
-  let actorYaw;
-  if (currentVehicle) {
-    actorPosition = currentVehicle.group.position;
-    actorYaw = currentVehicle.yaw + cameraYaw;
-  } else {
-    actorPosition = player.position;
-    actorYaw = playerYaw + cameraYaw;
-  }
-  const target = new THREE.Vector3(actorPosition.x, actorPosition.y + (currentVehicle ? 1.2 : 1.42), actorPosition.z);
+  const actorPosition = currentVehicle ? currentVehicle.group.position : player.position;
+  const actorYaw = currentVehicle ? currentVehicle.yaw : playerYaw;
+  const targetHeight = currentVehicle ? 1.15 : 1.42;
+  const target = new THREE.Vector3(actorPosition.x, actorPosition.y + targetHeight, actorPosition.z);
+
   if (firstPerson) {
-    const seat = currentVehicle ? new THREE.Vector3(0, 1.4, 0.18) : new THREE.Vector3(0, 1.55, 0);
-    seat.applyAxisAngle(new THREE.Vector3(0, 1, 0), actorYaw - (currentVehicle ? cameraYaw : 0));
-    camera.position.lerp(new THREE.Vector3(actorPosition.x + seat.x, actorPosition.y + seat.y, actorPosition.z + seat.z), Math.min(1, dt * 12));
-    const direction = new THREE.Vector3(-Math.sin(actorYaw) * Math.cos(viewPitch), Math.sin(viewPitch), -Math.cos(actorYaw) * Math.cos(viewPitch));
-    camera.lookAt(camera.position.clone().add(direction.multiplyScalar(12)));
+    const localSeat = currentVehicle ? new THREE.Vector3(0, 1.35, 0.12) : new THREE.Vector3(0, 1.56, 0);
+    if (currentVehicle) localSeat.applyAxisAngle(new THREE.Vector3(0, 1, 0), actorYaw);
+    const desired = new THREE.Vector3(actorPosition.x + localSeat.x, actorPosition.y + localSeat.y, actorPosition.z + localSeat.z);
+    camera.position.lerp(desired, Math.min(1, dt * 14));
+    const lookDirection = new THREE.Vector3(
+      -Math.sin(cameraYaw) * Math.cos(viewPitch),
+      Math.sin(viewPitch),
+      -Math.cos(cameraYaw) * Math.cos(viewPitch)
+    );
+    camera.lookAt(camera.position.clone().add(lookDirection.multiplyScalar(18)));
   } else {
-    const distance = currentVehicle ? 8.6 : 6.2;
-    const height = currentVehicle ? 3.2 : 2.8;
-    const offset = new THREE.Vector3(0, height, distance).applyAxisAngle(new THREE.Vector3(0, 1, 0), actorYaw);
-    const desired = new THREE.Vector3(actorPosition.x + offset.x, actorPosition.y + offset.y, actorPosition.z + offset.z);
-    camera.position.lerp(desired, Math.min(1, dt * 5.5));
+    const distance = currentVehicle ? 9.0 : 6.8;
+    const height = currentVehicle ? 3.4 : 3.0;
+    const desired = new THREE.Vector3(
+      actorPosition.x + Math.sin(cameraYaw) * distance,
+      actorPosition.y + height,
+      actorPosition.z + Math.cos(cameraYaw) * distance
+    );
+    camera.position.lerp(desired, Math.min(1, dt * 6.5));
     const lookTarget = target.clone();
-    lookTarget.y += viewPitch * 3.2;
+    lookTarget.y += viewPitch * 2.4;
     camera.lookAt(lookTarget);
   }
 }
+
 
 function drawMinimap() {
   const canvas = $('#minimap');
@@ -1256,8 +1280,8 @@ canvas.addEventListener('pointermove', (event) => {
   const dx = event.clientX - lastLookX;
   const dy = event.clientY - lastLookY;
   lastLookX = event.clientX; lastLookY = event.clientY;
-  cameraYaw -= dx * 0.004 * settings.sensitivity;
-  viewPitch = clamp(viewPitch + dy * 0.0025 * settings.sensitivity, -0.38, 0.55);
+  cameraYaw += dx * 0.005 * settings.sensitivity;
+  viewPitch = clamp(viewPitch - dy * 0.0027 * settings.sensitivity, -0.28, 0.5);
 });
 function endLook(event) { if (event.pointerId === lookPointer) lookPointer = null; }
 canvas.addEventListener('pointerup', endLook);
