@@ -51,10 +51,14 @@ ui.onVoice = (command, id) => {
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(ui.settings.fov, innerWidth / innerHeight, 0.06, 420);
 camera.rotation.order = 'YXZ';
-const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+const initialQuality = ui.settings.quality;
+const renderer = new THREE.WebGLRenderer({
+  antialias: initialQuality === 'high',
+  powerPreference: initialQuality === 'mobile' ? 'low-power' : 'high-performance',
+});
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
-renderer.shadowMap.enabled = true;
+renderer.setPixelRatio(Math.min(devicePixelRatio, initialQuality === 'mobile' ? 0.85 : initialQuality === 'high' ? 1.6 : 1));
+renderer.shadowMap.enabled = initialQuality === 'high';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.13;
@@ -62,7 +66,7 @@ renderer.outputColorSpace = THREE.SRGBColorSpace;
 // Keep world, shadow and first-person passes in the same frame's telemetry.
 renderer.info.autoReset = false;
 ui.el('viewport').append(renderer.domElement);
-const city = new City(scene, renderer);
+const city = new City(scene, renderer, initialQuality);
 const viewScene = new THREE.Scene();
 viewScene.add(new THREE.HemisphereLight('#e0e5cf', '#7a7358', 2.7));
 const viewLight = new THREE.DirectionalLight('#fff0ca', 2.1);
@@ -73,6 +77,10 @@ const models = new Map<WeaponId, THREE.Group>();
 const entityVisuals = new Map<string, THREE.Group>();
 const avatars = new Map<string, Avatar>();
 const keys = new Set<string>();
+const touchMode = window.matchMedia('(pointer: coarse)').matches;
+const touchInput = { x: 0, y: 0, jump: false, sprint: false };
+let joystickPointer = -1, lookPointer = -1;
+let lookX = 0, lookY = 0, lastRenderedAt = 0;
 let socket: WebSocket | undefined,
   myId = '',
   state: Snapshot | undefined,
@@ -138,6 +146,8 @@ function lock(): void {
 function releaseControls(): void {
   voice.setTalking(false);
   keys.clear();
+  touchInput.x = touchInput.y = 0;
+  touchInput.jump = touchInput.sprint = false;
   mouseDown = false;
   fallbackActive = fallbackDrag = false;
   action('release');
@@ -156,9 +166,11 @@ ui.onSettings = () => {
   voice.setVolume(ui.settings.voiceVolume);
   camera.fov = ui.settings.fov;
   camera.updateProjectionMatrix();
-  renderer.shadowMap.enabled = ui.settings.quality === 'high';
-  city.setQuality(ui.settings.quality);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, ui.settings.quality === 'high' ? 1.6 : 1));
+  const quality = ui.settings.quality;
+  renderer.shadowMap.enabled = quality === 'high';
+  city.setQuality(quality);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'mobile' ? 0.85 : quality === 'high' ? 1.6 : 1));
+  lastRenderedAt = 0;
 };
 ui.onSettings();
 
@@ -462,16 +474,18 @@ function receiveState(snapshot: Snapshot): void {
   if (first) ui.update(snapshot, p, ping);
 }
 function makeInput(): Input {
-  const active = controlsActive() && !ui.menu && !ui.chatOpen && me && !me.deadUntil;
+  const active = (controlsActive() || touchMode) && !ui.menu && !ui.chatOpen && me && !me.deadUntil;
+  const forward = touchMode ? -touchInput.y : (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0);
+  const right = touchMode ? touchInput.x : (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   return {
     seq: ++seq,
-    forward: active ? (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) : 0,
-    right: active ? (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) : 0,
+    forward: active ? forward : 0,
+    right: active ? right : 0,
     yaw,
     pitch,
-    jump: !!active && keys.has('Space'),
-    sprint: !!active && (keys.has('ShiftLeft') || keys.has('ShiftRight')),
-    crouch: !!active && (keys.has('ControlLeft') || keys.has('ControlRight')),
+    jump: !!active && (touchMode ? touchInput.jump : keys.has('Space')),
+    sprint: !!active && (touchMode ? touchInput.sprint : keys.has('ShiftLeft') || keys.has('ShiftRight')),
+    crouch: !!active && !touchMode && (keys.has('ControlLeft') || keys.has('ControlRight')),
   };
 }
 function aim(): AimTarget | undefined {
@@ -690,6 +704,101 @@ document.addEventListener(
   { passive: false },
 );
 window.addEventListener('blur', releaseControls);
+
+if (touchMode) {
+  const joystick = ui.el('touch-joystick');
+  const stick = ui.el('touch-stick');
+  const look = ui.el('touch-look');
+  const updateJoystick = (event: PointerEvent) => {
+    const rect = joystick.getBoundingClientRect();
+    const radius = rect.width * 0.34;
+    const rawX = event.clientX - (rect.left + rect.width / 2);
+    const rawY = event.clientY - (rect.top + rect.height / 2);
+    const length = Math.hypot(rawX, rawY) || 1;
+    const scale = Math.min(1, radius / length);
+    const dx = rawX * scale, dy = rawY * scale;
+    touchInput.x = dx / radius;
+    touchInput.y = dy / radius;
+    stick.style.setProperty('--stick-x', `${dx}px`);
+    stick.style.setProperty('--stick-y', `${dy}px`);
+  };
+  const resetJoystick = () => {
+    joystickPointer = -1;
+    touchInput.x = touchInput.y = 0;
+    stick.style.setProperty('--stick-x', '0px');
+    stick.style.setProperty('--stick-y', '0px');
+  };
+  joystick.addEventListener('pointerdown', (event) => {
+    if (!ui.playing || ui.menu || ui.chatOpen) return;
+    event.preventDefault();
+    joystickPointer = event.pointerId;
+    joystick.setPointerCapture(event.pointerId);
+    updateJoystick(event);
+  });
+  joystick.addEventListener('pointermove', (event) => {
+    if (event.pointerId === joystickPointer) updateJoystick(event);
+  });
+  joystick.addEventListener('pointerup', (event) => { if (event.pointerId === joystickPointer) resetJoystick(); });
+  joystick.addEventListener('pointercancel', resetJoystick);
+  look.addEventListener('pointerdown', (event) => {
+    if (!ui.playing || ui.menu || ui.chatOpen) return;
+    event.preventDefault();
+    lookPointer = event.pointerId;
+    lookX = event.clientX;
+    lookY = event.clientY;
+    look.setPointerCapture(event.pointerId);
+  });
+  look.addEventListener('pointermove', (event) => {
+    if (event.pointerId !== lookPointer || ui.menu || ui.chatOpen) return;
+    const dx = event.clientX - lookX, dy = event.clientY - lookY;
+    lookX = event.clientX;
+    lookY = event.clientY;
+    yaw = (yaw - dx * 0.006 * ui.settings.sensitivity) % (Math.PI * 2);
+    pitch = THREE.MathUtils.clamp(pitch - dy * 0.006 * ui.settings.sensitivity, -1.48, 1.48);
+  });
+  const stopLook = (event: PointerEvent) => { if (event.pointerId === lookPointer) lookPointer = -1; };
+  look.addEventListener('pointerup', stopLook);
+  look.addEventListener('pointercancel', stopLook);
+  const bindHold = (id: string, start: () => void, stop: () => void) => {
+    const button = ui.el(id);
+    button.addEventListener('pointerdown', (event) => {
+      if (!ui.playing || event.pointerType === 'mouse') return;
+      event.preventDefault();
+      event.stopPropagation();
+      button.setPointerCapture(event.pointerId);
+      start();
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      button.addEventListener(type, () => stop());
+  };
+  bindHold('touch-jump', () => { touchInput.jump = true; }, () => { touchInput.jump = false; });
+  bindHold('touch-sprint', () => { touchInput.sprint = true; }, () => { touchInput.sprint = false; });
+  bindHold('touch-fire', () => {
+    if (!me) return;
+    mouseDown = true;
+    nextFire = performance.now() + WEAPONS[me.weapon].delay;
+    action('primary');
+  }, () => { mouseDown = false; });
+  ui.el('touch-use').addEventListener('pointerdown', (event) => {
+    if (!ui.playing || !me || event.pointerType === 'mouse') return;
+    event.preventDefault(); event.stopPropagation();
+    const target = aim();
+    if (target?.kind === 'entity' && state?.entities.find((entity) => entity.id === target.id)?.kind === 'tipjar')
+      ui.open('context', target);
+    else if (target) action('interact', target.id);
+  });
+  ui.el('touch-reload').addEventListener('pointerdown', (event) => {
+    if (!ui.playing || !me || event.pointerType === 'mouse') return;
+    event.preventDefault(); event.stopPropagation(); action('reload');
+  });
+  ui.el('touch-weapon').addEventListener('pointerdown', (event) => {
+    if (!ui.playing || !me || event.pointerType === 'mouse') return;
+    event.preventDefault(); event.stopPropagation();
+    const index = me.weapons.indexOf(me.weapon);
+    action('equip', me.weapons[(index + 1) % me.weapons.length]);
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetJoystick(); });
+}
 window.addEventListener('pagehide', () => voice.disconnect());
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseControls();
@@ -732,17 +841,19 @@ function frame(now: number): void {
       action('primary');
       nextFire = now + WEAPONS[me.weapon].delay;
     }
+    const touchMoving = touchMode && (Math.abs(touchInput.x) > 0.12 || Math.abs(touchInput.y) > 0.12);
     const moving =
-      controlsActive() &&
+      (controlsActive() || touchMode) &&
       !ui.menu &&
-      (keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD')) &&
+      (touchMoving || keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD')) &&
       predicted.grounded;
+    const sprinting = touchMode ? touchInput.sprint : keys.has('ShiftLeft') || keys.has('ShiftRight');
     stepTimer += dt;
-    if (moving && stepTimer > (keys.has('ShiftLeft') ? 0.29 : 0.43)) {
+    if (moving && stepTimer > (sprinting ? 0.29 : 0.43)) {
       audio.footstep();
       stepTimer = 0;
     }
-    const bob = moving ? Math.sin(elapsed * (keys.has('ShiftLeft') ? 18 : 12)) * 0.025 : 0;
+    const bob = moving ? Math.sin(elapsed * (sprinting ? 18 : 12)) * 0.025 : 0;
     const targetCamera = new THREE.Vector3(
       predicted.x,
       predicted.y + (me.crouch ? 1.02 : EYE_HEIGHT) + bob,
@@ -822,6 +933,9 @@ function frame(now: number): void {
       (object.material as THREE.Material).dispose();
       object.removeFromParent();
     }
+  const frameLimit = ui.settings.quality === 'mobile' ? 1000 / 30 : ui.settings.quality === 'low' ? 1000 / 45 : 0;
+  if (frameLimit && now - lastRenderedAt < frameLimit) return;
+  lastRenderedAt = now;
   city.update(elapsed, dt, camera.position);
   renderer.info.reset();
   renderer.autoClear = true;
