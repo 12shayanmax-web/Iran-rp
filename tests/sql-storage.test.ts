@@ -11,7 +11,7 @@ function database(): { db: DatabaseSync; storage: SqlStorage } {
   const db = new DatabaseSync(':memory:');
   const storage: SqlStorage = {
     sql: {
-      exec<T extends Record<string, string | number | ArrayBuffer | null>>(
+      exec<T extends Record<string, string | number | ArrayBuffer | Uint8Array | null>>(
         query: string,
         ...bindings: (string | number | Uint8Array)[]
       ) {
