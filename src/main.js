@@ -1266,7 +1266,7 @@ const canvas = $('#game-canvas');
 canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('pointerdown', (event) => {
   if (!inGame || paused) return;
-  const isTouchLook = event.pointerType === 'touch' && event.clientX > innerWidth * 0.43;
+  const isTouchLook = event.pointerType === 'touch' && (settings.handed === 'right' ? event.clientX > innerWidth * 0.43 : event.clientX < innerWidth * 0.57);
   const isMouseLook = event.pointerType === 'mouse' && event.button === 2;
   if (!isTouchLook && !isMouseLook) return;
   event.preventDefault();
@@ -1280,7 +1280,7 @@ canvas.addEventListener('pointermove', (event) => {
   const dx = event.clientX - lastLookX;
   const dy = event.clientY - lastLookY;
   lastLookX = event.clientX; lastLookY = event.clientY;
-  cameraYaw += dx * 0.005 * settings.sensitivity;
+  cameraYaw -= dx * 0.005 * settings.sensitivity;
   viewPitch = clamp(viewPitch - dy * 0.0027 * settings.sensitivity, -0.28, 0.5);
 });
 function endLook(event) { if (event.pointerId === lookPointer) lookPointer = null; }
