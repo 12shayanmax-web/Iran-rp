@@ -832,7 +832,7 @@ function enterOrExitVehicle() {
     if (collidesWithWorld(exitX, exitZ, 0.5, car)) {
       player.position.set(car.x - exitOffset.x, 0, car.z - exitOffset.z);
     }
-    playerModel.visible = true;
+    playerModel.visible = !firstPerson;
     car.occupied = false;
     currentVehicle = null;
     playerYaw = car.yaw;
@@ -1097,7 +1097,7 @@ function updateCamera(dt) {
   const target = new THREE.Vector3(actorPosition.x, actorPosition.y + targetHeight, actorPosition.z);
 
   if (firstPerson) {
-    const localSeat = currentVehicle ? new THREE.Vector3(0, 1.35, 0.12) : new THREE.Vector3(0, 1.56, 0);
+    const localSeat = currentVehicle ? new THREE.Vector3(0, 1.35, 0.12) : new THREE.Vector3(0, 1.78, 0);
     if (currentVehicle) localSeat.applyAxisAngle(new THREE.Vector3(0, 1, 0), actorYaw);
     const desired = new THREE.Vector3(actorPosition.x + localSeat.x, actorPosition.y + localSeat.y, actorPosition.z + localSeat.z);
     camera.position.lerp(desired, Math.min(1, dt * 14));
@@ -1197,13 +1197,13 @@ $('#map-toggle').addEventListener('click', () => { $('#minimap-wrap').hidden = !
 $('#touch-view').addEventListener('click', toggleCamera);
 $('#touch-use').addEventListener('click', enterOrExitVehicle);
 $('#touch-jump').addEventListener('pointerdown', (event) => { event.preventDefault(); if (!currentVehicle) input.jump = true; });
-$('#touch-run').addEventListener('pointerdown', (event) => { event.preventDefault(); input.run = true; });
+$('#touch-run').addEventListener('pointerdown', (event) => { event.preventDefault(); input.run = true; event.currentTarget.setPointerCapture(event.pointerId); });
 $('#touch-run').addEventListener('pointerup', () => { input.run = false; });
 $('#touch-run').addEventListener('pointercancel', () => { input.run = false; });
-$('#touch-gas').addEventListener('pointerdown', (event) => { event.preventDefault(); input.gas = true; });
+$('#touch-gas').addEventListener('pointerdown', (event) => { event.preventDefault(); input.gas = true; event.currentTarget.setPointerCapture(event.pointerId); });
 $('#touch-gas').addEventListener('pointerup', () => { input.gas = false; });
 $('#touch-gas').addEventListener('pointercancel', () => { input.gas = false; });
-$('#touch-brake').addEventListener('pointerdown', (event) => { event.preventDefault(); input.brake = true; });
+$('#touch-brake').addEventListener('pointerdown', (event) => { event.preventDefault(); input.brake = true; event.currentTarget.setPointerCapture(event.pointerId); });
 $('#touch-brake').addEventListener('pointerup', () => { input.brake = false; });
 $('#touch-brake').addEventListener('pointercancel', () => { input.brake = false; });
 
