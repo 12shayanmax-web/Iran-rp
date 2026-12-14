@@ -35,7 +35,7 @@ for (let i = 0; i < args.length; i++) {
 }
 const key = process.env.ANALYTICS_READ_TOKEN;
 if (!key) throw new Error('Set ANALYTICS_READ_TOKEN in your environment.');
-const base = new URL(options.get('url') ?? process.env.IRAN RP_OBSERVE_URL ?? 'http://localhost:8787');
+const base = new URL(options.get('url') ?? process.env.IRAN_RP_OBSERVE_URL ?? 'http://localhost:8787');
 if (
   base.protocol !== 'https:' &&
   !(base.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname))
