@@ -600,16 +600,8 @@ export class WorldRuntime {
         this.moderationRequests--;
       }
     }
-    if (path === '/ws' || path === '/voice') {
-      const admission = this.admitSocket(request);
-      if (admission instanceof Response) return admission;
-      const pair = new WebSocketPair();
-      const [client, server] = Object.values(pair);
-      server.binaryType = 'arraybuffer';
-      server.accept();
-      this.attachSocket(server, admission);
-      return new Response(null, { status: 101, webSocket: client });
-    }
+    if (path === '/ws' || path === '/voice')
+      return json({ error: 'WebSocket upgrade required' }, 426);
     // These pages run Worker-first to retain page/referrer analytics (not for SPA routing).
     if (path === '/' || path === '/index.html') {
       const response = await this.env.ASSETS.fetch(request);

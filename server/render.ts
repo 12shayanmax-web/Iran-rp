@@ -3,9 +3,9 @@ import { Readable } from 'node:stream';
 import { Duplex } from 'node:stream';
 import { DatabaseSync } from 'node:sqlite';
 import { mkdir, readFile, stat } from 'node:fs/promises';
-import { dirname, extname, isAbsolute, resolve, sep } from 'node:path';
+import { dirname, extname, resolve, sep } from 'node:path';
 import { WebSocket, WebSocketServer } from 'ws';
-import { WorldRuntime, type WorldContext, type WorldRuntimeEnv } from './world.ts';
+import { WorldRuntime, type WorldRuntimeContext, type WorldRuntimeEnv } from './world.ts';
 
 const databasePath = resolve(process.env.DATABASE_PATH || './data/iran-rp.sqlite');
 const assetRoot = resolve(process.env.ASSETS_DIR || './dist');
@@ -38,7 +38,7 @@ const storage = {
       ...bindings: (string | number | Uint8Array)[]
     ) {
       const statement = database.prepare(query);
-      if (statement.columns().length > 0) {
+      if (/^\s*(?:SELECT|WITH|PRAGMA)\b/i.test(query)) {
         return sqlResult(statement.all(...bindings) as T[]);
       }
       statement.run(...bindings);
@@ -61,7 +61,7 @@ const storage = {
   },
 };
 
-const context: WorldContext = {
+const context: WorldRuntimeContext = {
   storage,
   blockConcurrencyWhile: async (callback) => callback(),
   waitUntil: (promise) => {

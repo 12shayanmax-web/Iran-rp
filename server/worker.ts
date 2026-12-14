@@ -16,7 +16,18 @@ export class World extends DurableObject<WorkerEnv> {
     this.runtime = new WorldRuntime(ctx as unknown as WorldContext, env as unknown as WorldRuntimeEnv);
   }
 
-  fetch(request: Request): Promise<Response> {
+  async fetch(request: Request): Promise<Response> {
+    const path = new URL(request.url).pathname;
+    if (path === '/ws' || path === '/voice') {
+      const admission = await this.runtime.prepareSocket(request);
+      if (admission instanceof Response) return admission;
+      const pair = new WebSocketPair();
+      const [client, server] = Object.values(pair);
+      server.binaryType = 'arraybuffer';
+      server.accept();
+      this.runtime.attachSocket(server, admission);
+      return new Response(null, { status: 101, webSocket: client });
+    }
     return this.runtime.fetch(request);
   }
 
