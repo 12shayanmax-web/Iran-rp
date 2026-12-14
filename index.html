@@ -2,41 +2,58 @@
 <html lang="fa" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#101820" />
-    <meta name="description" content="Living City — یک شهر برای زندگی، گشت‌وگذار و ارتباط با دیگران" />
-    <title>Living City</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#111a24" />
+    <meta name="description" content="Living City — شهری برای زندگی، گشت‌وگذار و ارتباط با دیگران" />
+    <title>Living City | شهر زنده</title>
   </head>
   <body>
     <div id="app">
-      <div id="world" aria-hidden="true"></div>
-      <div class="vignette" aria-hidden="true"></div>
+      <div id="world" aria-hidden="true">
+        <div class="sun-glow"></div>
+        <div class="sun-disc"></div>
+        <div class="skyline skyline-far"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="skyline skyline-near"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="road-scene"><span></span><span></span><span></span></div>
+        <div class="scene-shade"></div>
+      </div>
       <header class="topline">
-        <div class="brand"><span class="brand-mark">LC</span><span>LIVING <b>CITY</b><small>ONLINE WORLD</small></span></div>
-        <div class="session"><i></i><span>جهان آماده‌ی ورود</span><b>نسخه آزمایشی</b></div>
+        <a class="brand" href="#" aria-label="Living City">
+          <span class="brand-mark">LC</span>
+          <span class="brand-name">LIVING <b>CITY</b><small>YOUR WORLD. YOUR STORY.</small></span>
+        </a>
+        <div class="session"><i></i><span>جهان در حال آماده‌سازی</span><b>PRE-ALPHA 0.1</b></div>
       </header>
+
       <main class="menu-layout">
         <section class="menu-panel">
-          <div class="eyebrow"><span></span> یک شهر، هزار داستان</div>
-          <h1>زندگی<br /><em>از اینجا</em> شروع می‌شه</h1>
-          <p class="intro">بگرد، آدم‌های تازه ببین، خانه‌ی خودت رو بساز و داستانت رو توی شهر شکل بده</p>
+          <div class="eyebrow"><span></span> به شهر خودت خوش اومدی</div>
+          <h1>داستانت رو<br /><em>اینجا بساز</em></h1>
+          <p class="intro">یک شهر برای کشف کردن، آشنا شدن و ساختن لحظه‌های تازه. اینجا ماجرا با تو شروع می‌شه.</p>
           <nav class="game-menu" aria-label="منوی اصلی">
-            <button class="menu-item primary" data-action="play"><span class="item-icon">▶</span><span><b>ورود به شهر</b><small>شروع ماجراجویی اجتماعی</small></span><kbd>ENTER</kbd></button>
-            <button class="menu-item" data-action="character"><span class="item-icon">◇</span><span><b>شخصیت من</b><small>ظاهر و هویت بازیکن</small></span><span class="chevron">‹</span></button>
-            <button class="menu-item" data-action="social"><span class="item-icon">◎</span><span><b>اجتماعی</b><small>دوستان و ارتباط‌ها</small></span><span class="chevron">‹</span></button>
-            <button class="menu-item" data-action="settings"><span class="item-icon">⚙</span><span><b>تنظیمات</b><small>گرافیک و کنترل‌ها</small></span><span class="chevron">‹</span></button>
+            <button class="menu-item primary" data-action="play">
+              <span class="play-symbol">▶</span>
+              <span class="item-copy"><b>ورود به شهر</b><small>شروع تجربه‌ی Living City</small></span>
+              <span class="enter-hint">ورود <kbd>↵</kbd></span>
+            </button>
+            <button class="menu-item" data-action="character"><span class="item-icon">◈</span><span class="item-copy"><b>شخصیت من</b><small>شخصیت و ظاهر من</small></span><span class="item-arrow">‹</span></button>
+            <button class="menu-item" data-action="social"><span class="item-icon">⌘</span><span class="item-copy"><b>ارتباط با دوستان</b><small>دوستان و جمع‌های تو</small></span><span class="item-arrow">‹</span></button>
+            <button class="menu-item" data-action="settings"><span class="item-icon">⚙</span><span class="item-copy"><b>تنظیمات</b><small>کیفیت و تجربه‌ی بازی</small></span><span class="item-arrow">‹</span></button>
           </nav>
-          <div class="menu-foot"><span>© LIVING CITY</span><span>ساخته‌شده برای دورهمی</span></div>
+          <div class="menu-foot"><span>یک شهر، برای همه‌ی داستان‌ها</span><span>LC <b>•</b> 2026</span></div>
         </section>
+
         <aside class="player-card">
           <div class="avatar"><span>?</span><i></i></div>
-          <div class="player-info"><small>بازیکن</small><strong>مسافر شهر</strong><span>سطح ۰ <b>•</b> تازه‌وارد</span></div>
+          <div class="player-info"><small>پروفایل بازیکن</small><strong>مسافر شهر</strong><span>سطح ۰ <b>•</b> تازه‌وارد</span></div>
           <div class="player-divider"></div>
-          <div class="stat"><span>وضعیت اتصال</span><b><i></i> آفلاین</b></div>
-          <div class="stat"><span>محل فعلی</span><b>مرکز شهر</b></div>
+          <div class="stat"><span>وضعیت جهان</span><b><i></i> در حال آماده‌سازی</b></div>
+          <div class="stat"><span>موقعیت شروع</span><b>مرکز شهر</b></div>
         </aside>
       </main>
-      <footer class="bottomline"><span>WASD <small>حرکت</small></span><span> MOUSE <small>نگاه</small></span><span>ESC <small>منو</small></span><span class="build">LIVING CITY <b>PRE-ALPHA 0.1</b></span></footer>
+
+      <footer class="bottomline"><span>DESIGNED TO EXPLORE</span><span class="build">LIVING CITY <b>PRE-ALPHA</b></span></footer>
+
       <div class="modal-backdrop" id="modal" hidden>
         <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
           <button class="modal-close" aria-label="بستن">×</button>
@@ -47,6 +64,6 @@
       </div>
       <div class="toast" id="toast" role="status" aria-live="polite"></div>
     </div>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="./src/main.js"></script>
   </body>
 </html>
