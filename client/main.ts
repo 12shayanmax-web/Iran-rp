@@ -186,6 +186,7 @@ async function leaveSession(): Promise<void> {
 ui.onAccount = async (action, username, password) => {
   if (ui.accountBusy) return;
   ui.status(action === 'register' ? 'Saving your account…' : 'Signing in…', true);
+  ui.showLoading(action === 'register' ? 'Creating your account…' : 'Signing in to your account…');
   try {
     const guestToken =
       action === 'register' ? (localStorage.getItem('openrp-token') ?? undefined) : undefined;
@@ -203,6 +204,7 @@ ui.onAccount = async (action, username, password) => {
     ui.onConnect(result.name, ui.input('server-password').value, true);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Could not reach the server.';
+    ui.hideLoading();
     ui.status(message);
     ui.notice(message, 'error');
   }
@@ -234,6 +236,7 @@ ui.onSignOut = async () => {
 };
 ui.onConnect = (name, password, account = false) => {
   if (socket?.readyState === WebSocket.CONNECTING || socket?.readyState === WebSocket.OPEN) return;
+  ui.showLoading('Opening a secure connection to Iran RP…');
   ui.clearSession();
   audio.init();
   void voice.prepare();
@@ -247,19 +250,34 @@ ui.onConnect = (name, password, account = false) => {
   me = undefined;
   mouseDown = false;
   keys.clear();
-  const ws = (socket = new WebSocket(
-    `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`,
-  ));
+  let ws: WebSocket;
+  try {
+    ws = socket = new WebSocket(
+      `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws`,
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Could not create a server connection.';
+    ui.hideLoading();
+    ui.status(message);
+    ui.notice(message, 'error');
+    return;
+  }
   let rejection = '';
-  ws.addEventListener('open', () =>
+  const connectTimeout = window.setTimeout(() => {
+    if (socket !== ws || myId) return;
+    rejection = 'The server did not respond in time. Please try again.';
+    ws.close(4000, 'Connection timeout');
+  }, 15000);
+  ws.addEventListener('open', () => {
+    ui.updateLoading('Connected to the server. Joining the district…');
     send({
       type: 'join',
       name,
       password,
       account,
       token: localStorage.getItem(account ? 'openrp-account-token' : 'openrp-token') ?? undefined,
-    }),
-  );
+    });
+  });
   ws.addEventListener('message', (event) => {
     if (socket !== ws) return;
     let msg: ServerMessage;
@@ -269,6 +287,7 @@ ui.onConnect = (name, password, account = false) => {
       return;
     }
     if (msg.type === 'welcome') {
+      clearTimeout(connectTimeout);
       if (msg.protocol !== PROTOCOL) {
         rejection = 'Client/server version mismatch. Refresh the page.';
         ws.close();
@@ -331,6 +350,7 @@ ui.onConnect = (name, password, account = false) => {
     }
   });
   ws.addEventListener('close', (event) => {
+    clearTimeout(connectTimeout);
     if (socket !== ws) return;
     releaseControls();
     voice.disconnect();
@@ -351,6 +371,7 @@ ui.onConnect = (name, password, account = false) => {
   });
   ws.addEventListener('error', () => {
     rejection ||= 'Could not reach the server. Check the address and try again.';
+    ui.updateLoading('Could not reach the city server. Waiting for connection to close…');
   });
 };
 function entityBox(e: Entity): Box {
@@ -543,6 +564,11 @@ function aim(): AimTarget | undefined {
 }
 document.addEventListener('keydown', (event) => {
   if (event.code === 'Escape') {
+    if (document.fullscreenElement) {
+      event.preventDefault();
+      void document.exitFullscreen().catch(() => {});
+      return;
+    }
     if (ui.chatOpen) {
       event.preventDefault();
       ui.closeChat();
