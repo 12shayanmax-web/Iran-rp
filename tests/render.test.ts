@@ -117,6 +117,22 @@ test(
     const welcome = await welcomed;
     assert.equal(welcome.type, 'welcome');
     assert.equal(welcome.name, 'Render Persistence Test');
+
+    const initialState = new Promise<void>((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error('Initial game state was not sent after join.')), 3000);
+      const onMessage = (raw: Buffer) => {
+        const message = JSON.parse(raw.toString()) as { type: string; players?: unknown[] };
+        if (message.type !== 'state') return;
+        clearTimeout(timeout);
+        socket.off('message', onMessage);
+        assert.ok(Array.isArray(message.players));
+        assert.equal(message.players.length, 1);
+        resolve();
+      };
+      socket.on('message', onMessage);
+    });
+    await initialState;
+
     const closed = once(socket, 'close');
     socket.close();
     await closed;
