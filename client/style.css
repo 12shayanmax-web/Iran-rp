@@ -2334,7 +2334,7 @@ small {
 
 
 
-/* Touch controls are only present on coarse-pointer devices. */
+/* Touch controls are enabled from input capability, not just the primary pointer. */
 .touch-controls {
   display: none;
   position: absolute;
@@ -2345,7 +2345,10 @@ small {
   -webkit-user-select: none;
   touch-action: none;
 }
-@media (pointer: coarse) and (hover: none) {
+.touch-rotate {
+  display: none;
+}
+@media (pointer: coarse), (any-pointer: coarse) {
   body { overscroll-behavior: none; }
   .touch-controls { display: block; }
   .touch-look {
@@ -2376,6 +2379,7 @@ small {
     inset: 17%;
     border: 1px dashed #ffffff47;
     border-radius: 50%;
+    pointer-events: none;
   }
   .touch-stick {
     position: absolute;
@@ -2388,6 +2392,7 @@ small {
     border: 2px solid #fff9;
     box-shadow: 0 3px 12px #0008;
     transform: translate(calc(-50% + var(--stick-x, 0px)), calc(-50% + var(--stick-y, 0px)));
+    pointer-events: none;
   }
   .touch-actions {
     position: absolute;
@@ -2399,7 +2404,7 @@ small {
     gap: 7px;
     pointer-events: auto;
   }
-  .touch-actions button, .touch-pause {
+  .touch-actions button, .touch-pause, .touch-rotate {
     min-height: 43px;
     padding: 8px 7px;
     border-radius: 9px;
@@ -2407,12 +2412,12 @@ small {
     background: #17231fdb;
     color: #f0eadb;
     font: 700 0.68rem Barlow, sans-serif;
-    letter-spacing: 0.07em;
+    letter-spacing: 0.03em;
     text-shadow: none;
     touch-action: none;
     -webkit-tap-highlight-color: transparent;
   }
-  .touch-actions button:active { background: #9c8054e8; }
+  .touch-actions button:active, .touch-pause:active, .touch-rotate:active { background: #9c8054e8; }
   .touch-actions #touch-fire {
     color: #1d2925;
     background: #d7b77b;
@@ -2434,31 +2439,52 @@ small {
   #target { max-width: 48vw; }
   #overlay .modal { width: min(96vw, 680px); max-height: 92dvh; }
 }
-
-
-@media (pointer: coarse) {
+@media (pointer: coarse), (any-pointer: coarse) {
   html, body, #app, #viewport { width: 100%; height: 100%; height: 100dvh; }
   body { position: fixed; inset: 0; touch-action: none; }
   #viewport canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   .touch-controls { position: fixed; inset: 0; height: 100dvh; }
 }
-@media (pointer: coarse) and (orientation: portrait) {
-  .touch-controls::before {
-    content: 'گوشی را افقی بچرخانید';
+html.touch-device .touch-controls {
+  display: block;
+  position: fixed;
+  inset: 0;
+  height: 100dvh;
+}
+@media (orientation: portrait) {
+  html.touch-device .touch-controls::before {
+    content: 'حالت عمودی فعال است؛ برای چرخش گوشی دکمه زیر را بزنید';
     position: absolute;
     z-index: 20;
     left: 50%;
-    top: 50%;
-    transform: translate(-50%, -50%);
-    padding: 14px 20px;
+    top: max(52px, env(safe-area-inset-top));
+    transform: translateX(-50%);
+    padding: 9px 13px;
     border: 1px solid #ffffff40;
     border-radius: 12px;
     color: #fff;
     background: #101916ed;
-    font: 700 1rem Barlow, sans-serif;
+    font: 700 0.78rem Barlow, sans-serif;
     white-space: nowrap;
     pointer-events: none;
   }
-  .touch-controls > * { visibility: hidden; }
-  .touch-controls::before { visibility: visible; }
+  html.touch-device .touch-controls > * { visibility: visible; }
+  html.touch-device .touch-rotate {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: absolute;
+    z-index: 21;
+    top: max(94px, calc(env(safe-area-inset-top) + 52px));
+    left: 50%;
+    transform: translateX(-50%);
+    min-height: 38px;
+    padding: 8px 13px;
+    pointer-events: auto;
+    white-space: nowrap;
+  }
+  html.touch-device .touch-look { top: 23%; bottom: 22%; width: 54%; }
+  html.touch-device .touch-joystick { width: clamp(100px, 28vw, 132px); }
+  html.touch-device .touch-actions { width: min(43vw, 174px); gap: 5px; }
+  html.touch-device .touch-actions button { min-height: 38px; padding: 6px 5px; font-size: 0.6rem; }
 }
