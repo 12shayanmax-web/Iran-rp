@@ -392,6 +392,9 @@ export class WorldRuntime {
             type: 'notice',
             text: `Text chat is logged for ${this.observations.retentionDays} days for moderation. Details: community rules / privacy.`,
           });
+          // Send the joining resident's first world state immediately instead of waiting
+          // for the next broadcast interval.
+          this.send(ws, this.game.snapshot());
         } catch (error) {
           this.observations.count('joinRejections');
           this.send(ws, { type: 'notice', text: (error as Error).message, tone: 'error' });
