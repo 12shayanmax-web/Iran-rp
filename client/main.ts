@@ -54,10 +54,10 @@ camera.rotation.order = 'YXZ';
 const initialQuality = ui.settings.quality;
 const renderer = new THREE.WebGLRenderer({
   antialias: initialQuality === 'high',
-  powerPreference: initialQuality === 'mobile' ? 'low-power' : 'high-performance',
+  powerPreference: 'high-performance',
 });
 renderer.setSize(innerWidth, innerHeight);
-renderer.setPixelRatio(Math.min(devicePixelRatio, initialQuality === 'mobile' ? 0.85 : initialQuality === 'high' ? 1.6 : 1));
+renderer.setPixelRatio(Math.min(devicePixelRatio, initialQuality === 'mobile' ? (Math.min(innerWidth, innerHeight) < 400 ? 0.95 : 1.2) : initialQuality === 'high' ? 1.6 : 1));
 renderer.shadowMap.enabled = initialQuality === 'high';
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -77,7 +77,7 @@ const models = new Map<WeaponId, THREE.Group>();
 const entityVisuals = new Map<string, THREE.Group>();
 const avatars = new Map<string, Avatar>();
 const keys = new Set<string>();
-const touchMode = window.matchMedia('(pointer: coarse)').matches;
+const touchMode = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
 const touchInput = { x: 0, y: 0, jump: false, sprint: false };
 let joystickPointer = -1, lookPointer = -1;
 let lookX = 0, lookY = 0, lastRenderedAt = 0;
@@ -154,7 +154,22 @@ function releaseControls(): void {
   if (locked()) document.exitPointerLock();
   if (me) send({ type: 'input', input: { ...idleInput(), seq: ++seq, yaw, pitch } });
 }
-ui.onResume = lock;
+ui.onResume = () => {
+  lock();
+  if (touchMode) {
+    const root = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
+    const enterLandscape = async () => {
+      try {
+        if (!document.fullscreenElement && root.requestFullscreen) await root.requestFullscreen();
+        const orientation = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
+        await orientation.lock?.('landscape');
+      } catch {
+        ui.notice('برای نمایش بهتر، گوشی را افقی نگه دارید.');
+      }
+    };
+    void enterLandscape();
+  }
+};
 ui.onMenu = releaseControls;
 ui.onAction = (name, target, value) => {
   action(name, target, value);
@@ -169,7 +184,7 @@ ui.onSettings = () => {
   const quality = ui.settings.quality;
   renderer.shadowMap.enabled = quality === 'high';
   city.setQuality(quality);
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'mobile' ? 0.85 : quality === 'high' ? 1.6 : 1));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'mobile' ? (Math.min(innerWidth, innerHeight) < 400 ? 0.95 : 1.2) : quality === 'high' ? 1.6 : 1));
   lastRenderedAt = 0;
 };
 ui.onSettings();
@@ -753,8 +768,8 @@ if (touchMode) {
     const dx = event.clientX - lookX, dy = event.clientY - lookY;
     lookX = event.clientX;
     lookY = event.clientY;
-    yaw = (yaw - dx * 0.006 * ui.settings.sensitivity) % (Math.PI * 2);
-    pitch = THREE.MathUtils.clamp(pitch - dy * 0.006 * ui.settings.sensitivity, -1.48, 1.48);
+    yaw = (yaw - dx * 0.0045 * ui.settings.sensitivity) % (Math.PI * 2);
+    pitch = THREE.MathUtils.clamp(pitch - dy * 0.0045 * ui.settings.sensitivity, -1.35, 1.35);
   });
   const stopLook = (event: PointerEvent) => { if (event.pointerId === lookPointer) lookPointer = -1; };
   look.addEventListener('pointerup', stopLook);
@@ -804,6 +819,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) releaseControls();
 });
 window.addEventListener('resize', () => {
+  if (touchMode) {
+    const quality = ui.settings.quality;
+    renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'mobile' ? (Math.min(innerWidth, innerHeight) < 400 ? 0.95 : 1.2) : quality === 'high' ? 1.6 : 1));
+  }
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
   viewCamera.aspect = camera.aspect;
@@ -933,7 +952,7 @@ function frame(now: number): void {
       (object.material as THREE.Material).dispose();
       object.removeFromParent();
     }
-  const frameLimit = ui.settings.quality === 'mobile' ? 1000 / 30 : ui.settings.quality === 'low' ? 1000 / 45 : 0;
+  const frameLimit = ui.settings.quality === 'mobile' ? 1000 / 45 : ui.settings.quality === 'low' ? 1000 / 50 : 0;
   if (frameLimit && now - lastRenderedAt < frameLimit) return;
   lastRenderedAt = now;
   city.update(elapsed, dt, camera.position);
