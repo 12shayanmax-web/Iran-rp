@@ -155,6 +155,7 @@ export class UI {
             <button id="touch-weapon" type="button">WEAPON</button>
           </div>
           <button id="touch-pause" class="touch-pause" type="button" data-menu="pause">MENU</button>
+          <button id="touch-rotate" class="touch-rotate" type="button">تلاش برای چرخش صفحه</button>
         </div>
       </div>
       <div id="overlay" class="overlay" hidden><section class="modal" role="dialog" aria-modal="true" aria-label="Game menu"><header class="modal-top"><div class="mini-brand">IRAN<span>RP</span></div><span id="modal-subtitle">UNION DISTRICT</span><button id="close-menu" class="close-button" aria-label="Close menu">✕ <kbd>ESC</kbd></button></header><div class="modal-body"><nav id="menu-nav"></nav><main id="menu-content" tabindex="0" aria-label="Menu content"></main></div><footer class="modal-footer"><span id="menu-footer">Your city. Your rules.</span><span>IRAN RP ${VERSION}</span></footer></section></div>
