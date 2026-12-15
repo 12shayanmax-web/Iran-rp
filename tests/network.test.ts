@@ -7,7 +7,22 @@ import { WebSocket } from 'ws';
 import { startTestWorker as startServer } from './support/worker.ts';
 import type { ClientMessage, ServerMessage, Snapshot } from '../shared/types.ts';
 import { applyDelta } from '../shared/replication.ts';
-import { idleInput } from '../shared/movement.ts';
+import { idleInput, normalizeTouchStick } from '../shared/movement.ts';
+
+test('touch joystick preserves all directions and clamps diagonal movement', () => {
+  const right = normalizeTouchStick(40, 0, 40);
+  const left = normalizeTouchStick(-40, 0, 40);
+  const up = normalizeTouchStick(0, -40, 40);
+  const down = normalizeTouchStick(0, 40, 40);
+  const diagonal = normalizeTouchStick(40, -40, 40);
+
+  assert.ok(right.x > 0.99 && Math.abs(right.y) < 0.001);
+  assert.ok(left.x < -0.99 && Math.abs(left.y) < 0.001);
+  assert.ok(up.y < -0.99 && Math.abs(up.x) < 0.001);
+  assert.ok(down.y > 0.99 && Math.abs(down.x) < 0.001);
+  assert.ok(Math.hypot(diagonal.x, diagonal.y) <= 1.001);
+  assert.ok(diagonal.x > 0 && diagonal.y < 0);
+});
 
 class Client {
   ws: WebSocket;
