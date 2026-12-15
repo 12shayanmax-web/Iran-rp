@@ -91,7 +91,6 @@ let pending: Input[] = [],
   yaw = 0,
   pitch = 0,
   ping = 0,
-  lastPing = 0,
   lastInputTime = 0;
 let clockOffset = 0,
   lastFrame = performance.now(),
@@ -290,6 +289,15 @@ ui.onConnect = (name, password, account = false) => {
     return;
   }
   let rejection = '';
+  let firstStateTimeout = 0;
+  const heartbeat = window.setInterval(() => {
+    if (ws.readyState !== WebSocket.OPEN) return;
+    try {
+      ws.send(JSON.stringify({ type: 'ping', time: Date.now() }));
+    } catch {
+      // The socket may be closing while the heartbeat is queued.
+    }
+  }, 3000);
   const connectTimeout = window.setTimeout(() => {
     if (socket !== ws || myId) return;
     rejection = 'The server did not respond in time. Please try again.';
@@ -321,6 +329,11 @@ ui.onConnect = (name, password, account = false) => {
         return;
       }
       myId = msg.id;
+      firstStateTimeout = window.setTimeout(() => {
+        if (socket !== ws || !myId || state) return;
+        rejection = 'The server accepted the connection but did not send the initial game state.';
+        ws.close(4001, 'Initial game state timeout');
+      }, 10000);
       voice.connect(msg.id, msg.voiceTicket);
       ui.username = msg.username;
       if (msg.username) {
@@ -338,8 +351,10 @@ ui.onConnect = (name, password, account = false) => {
       // This asynchronous callback cannot rely on a browser user activation.
       ui.open('pause');
       ui.notice('Connected. Click Return to the streets to start playing.');
-    } else if (msg.type === 'state') receiveState(msg);
-    else if (msg.type === 'delta' && state) receiveState(applyDelta(state, msg));
+    } else if (msg.type === 'state') {
+      receiveState(msg);
+      if (state) window.clearTimeout(firstStateTimeout);
+    } else if (msg.type === 'delta' && state) receiveState(applyDelta(state, msg));
     else if (msg.type === 'pong') ping = Math.round(Date.now() - msg.time);
     else if (msg.type === 'contract-state') {
       ui.contracts = msg.entries;
@@ -378,15 +393,20 @@ ui.onConnect = (name, password, account = false) => {
   });
   ws.addEventListener('close', (event) => {
     clearTimeout(connectTimeout);
+    clearTimeout(firstStateTimeout);
+    clearInterval(heartbeat);
     if (socket !== ws) return;
     releaseControls();
     voice.disconnect();
-    ui.disconnected(
+    const closeDetail = event.reason ? `: ${event.reason}` : '';
+    const disconnectReason =
       rejection ||
-        (event.code === 1008
-          ? `Connection closed: ${event.reason || 'check your identity or server rules'}.`
-          : 'Disconnected. Your inventory and belongings are saved. Enter the district to reconnect.'),
-    );
+      (event.code === 1008
+        ? `Connection closed: ${event.reason || 'check your identity or server rules'}.`
+        : event.code === 1006
+          ? 'The game server interrupted the WebSocket connection (1006). Check the Render Web Service and its start command.'
+          : `Disconnected from the city server (code ${event.code}${closeDetail}). Enter the district to reconnect.`);
+    ui.disconnected(disconnectReason);
     state = undefined;
     me = undefined;
     pending = [];
@@ -854,10 +874,6 @@ function frame(now: number): void {
       if (!me.deadUntil && !me.arrestedUntil) movePlayer(predicted, input, 1 / TICK_RATE, colliders());
       pending.push(input);
       if (pending.length > 90) pending.shift();
-    }
-    if (Date.now() - lastPing > 3000) {
-      lastPing = Date.now();
-      send({ type: 'ping', time: lastPing });
     }
     if (mouseDown && WEAPONS[me.weapon].damage && now >= nextFire) {
       action('primary');
