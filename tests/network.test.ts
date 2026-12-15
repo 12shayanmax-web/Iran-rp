@@ -7,7 +7,7 @@ import { WebSocket } from 'ws';
 import { startTestWorker as startServer } from './support/worker.ts';
 import type { ClientMessage, ServerMessage, Snapshot } from '../shared/types.ts';
 import { applyDelta } from '../shared/replication.ts';
-import { idleInput, normalizeTouchStick } from '../shared/movement.ts';
+import { idleInput, normalizeTouchStick, rotateTouchCamera } from '../shared/movement.ts';
 
 test('touch joystick preserves all directions and clamps diagonal movement', () => {
   const right = normalizeTouchStick(40, 0, 40);
@@ -22,6 +22,20 @@ test('touch joystick preserves all directions and clamps diagonal movement', () 
   assert.ok(down.y > 0.99 && Math.abs(down.x) < 0.001);
   assert.ok(Math.hypot(diagonal.x, diagonal.y) <= 1.001);
   assert.ok(diagonal.x > 0 && diagonal.y < 0);
+});
+
+test('touch camera rotates horizontally both ways and vertically within bounds', () => {
+  const right = rotateTouchCamera(0, 0, -120, 0);
+  const left = rotateTouchCamera(0, 0, 120, 0);
+  const up = rotateTouchCamera(0, 0, 0, 120);
+  const down = rotateTouchCamera(0, 0, 0, -120);
+
+  assert.ok(right.yaw > 0);
+  assert.ok(left.yaw > Math.PI);
+  assert.ok(up.pitch < 0);
+  assert.ok(down.pitch > 0);
+  assert.ok(rotateTouchCamera(0, 1.34, 0, -10000).pitch <= 1.35);
+  assert.ok(rotateTouchCamera(0, -1.34, 0, 10000).pitch >= -1.35);
 });
 
 class Client {
