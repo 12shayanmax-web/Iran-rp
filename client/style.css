@@ -2353,16 +2353,16 @@ small {
   .touch-controls { display: block; }
   .touch-look {
     position: absolute;
-    top: 16%;
-    right: 0;
-    bottom: 25%;
-    width: 58%;
+    inset: 0;
+    z-index: 0;
+    width: auto;
     pointer-events: auto;
     touch-action: none;
     background: transparent;
   }
   .touch-joystick {
     position: absolute;
+    z-index: 2;
     left: max(16px, env(safe-area-inset-left));
     bottom: max(20px, env(safe-area-inset-bottom));
     width: clamp(112px, 30vw, 150px);
@@ -2396,6 +2396,7 @@ small {
   }
   .touch-actions {
     position: absolute;
+    z-index: 2;
     right: max(12px, env(safe-area-inset-right));
     bottom: max(18px, env(safe-area-inset-bottom));
     width: min(43vw, 220px);
@@ -2425,6 +2426,7 @@ small {
   }
   .touch-pause {
     position: absolute;
+    z-index: 3;
     top: max(12px, env(safe-area-inset-top));
     right: max(12px, env(safe-area-inset-right));
     min-width: 66px;
@@ -2474,7 +2476,7 @@ html.touch-device .touch-controls {
     align-items: center;
     justify-content: center;
     position: absolute;
-    z-index: 21;
+    z-index: 4;
     top: max(94px, calc(env(safe-area-inset-top) + 52px));
     left: 50%;
     transform: translateX(-50%);
@@ -2483,7 +2485,7 @@ html.touch-device .touch-controls {
     pointer-events: auto;
     white-space: nowrap;
   }
-  html.touch-device .touch-look { top: 23%; bottom: 22%; width: 54%; }
+  html.touch-device .touch-look { inset: 0; width: auto; }
   html.touch-device .touch-joystick { width: clamp(100px, 28vw, 132px); }
   html.touch-device .touch-actions { width: min(43vw, 174px); gap: 5px; }
   html.touch-device .touch-actions button { min-height: 38px; padding: 6px 5px; font-size: 0.6rem; }
