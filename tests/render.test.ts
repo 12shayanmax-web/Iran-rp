@@ -112,12 +112,6 @@ test(
         reject(error);
       });
     });
-    await once(socket, 'open');
-    socket.send(JSON.stringify({ type: 'join', name: 'Render Persistence Test' }));
-    const welcome = await welcomed;
-    assert.equal(welcome.type, 'welcome');
-    assert.equal(welcome.name, 'Render Persistence Test');
-
     const initialState = new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error('Initial game state was not sent after join.')), 3000);
       const onMessage = (raw: Buffer) => {
@@ -131,6 +125,11 @@ test(
       };
       socket.on('message', onMessage);
     });
+    await once(socket, 'open');
+    socket.send(JSON.stringify({ type: 'join', name: 'Render Persistence Test' }));
+    const welcome = await welcomed;
+    assert.equal(welcome.type, 'welcome');
+    assert.equal(welcome.name, 'Render Persistence Test');
     await initialState;
 
     const closed = once(socket, 'close');
