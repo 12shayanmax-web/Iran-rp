@@ -13,6 +13,22 @@ export const idleInput = (): Input => ({
   crouch: false,
 });
 
+export function rotateTouchCamera(
+  yaw: number,
+  pitch: number,
+  deltaX: number,
+  deltaY: number,
+  sensitivity = 1,
+): { yaw: number; pitch: number } {
+  const scale = 0.0045 * Math.max(0.1, Math.min(5, sensitivity));
+  const nextYaw = yaw - deltaX * scale;
+  const wrappedYaw = ((nextYaw % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  return {
+    yaw: wrappedYaw,
+    pitch: Math.max(-1.35, Math.min(1.35, pitch - deltaY * scale)),
+  };
+}
+
 export function normalizeTouchStick(
   rawX: number,
   rawY: number,
