@@ -148,6 +148,7 @@ function releaseControls(): void {
   keys.clear();
   touchInput.x = touchInput.y = 0;
   touchInput.jump = touchInput.sprint = false;
+  joystickPointer = lookPointer = -1;
   mouseDown = false;
   fallbackActive = fallbackDrag = false;
   action('release');
@@ -797,7 +798,8 @@ if (touchMode) {
     lookPointer = -1;
   };
 
-  if ('PointerEvent' in window) {
+  const supportsPointerEvents = !!(window as Window & { PointerEvent?: typeof PointerEvent }).PointerEvent;
+  if (supportsPointerEvents) {
     joystick.addEventListener('pointerdown', (event: PointerEvent) => {
       if (!ui.playing || ui.menu || ui.chatOpen || event.pointerType === 'mouse') return;
       event.preventDefault();
