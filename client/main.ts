@@ -154,21 +154,20 @@ function releaseControls(): void {
   if (locked()) document.exitPointerLock();
   if (me) send({ type: 'input', input: { ...idleInput(), seq: ++seq, yaw, pitch } });
 }
+async function requestMobileLandscape(): Promise<void> {
+  if (!touchMode) return;
+  try {
+    const root = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
+    if (!document.fullscreenElement && root.requestFullscreen) await root.requestFullscreen();
+    const orientation = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
+    await orientation.lock?.('landscape');
+  } catch {
+    ui.notice('برای نمایش بهتر، گوشی را افقی نگه دارید.');
+  }
+}
 ui.onResume = () => {
   lock();
-  if (touchMode) {
-    const root = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
-    const enterLandscape = async () => {
-      try {
-        if (!document.fullscreenElement && root.requestFullscreen) await root.requestFullscreen();
-        const orientation = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
-        await orientation.lock?.('landscape');
-      } catch {
-        ui.notice('برای نمایش بهتر، گوشی را افقی نگه دارید.');
-      }
-    };
-    void enterLandscape();
-  }
+  void requestMobileLandscape();
 };
 ui.onMenu = releaseControls;
 ui.onAction = (name, target, value) => {
@@ -263,6 +262,7 @@ ui.onSignOut = async () => {
 };
 ui.onConnect = (name, password, account = false) => {
   if (socket?.readyState === WebSocket.CONNECTING || socket?.readyState === WebSocket.OPEN) return;
+  void requestMobileLandscape();
   ui.showLoading('Opening a secure connection to Iran RP…');
   ui.clearSession();
   audio.init();
