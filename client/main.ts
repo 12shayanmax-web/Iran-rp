@@ -22,7 +22,7 @@ import { ProximityVoice } from './voice.ts';
 import { UI, type AimTarget } from './ui.ts';
 import { EYE_HEIGHT, JOBS, PROPS, PROTOCOL, TICK_RATE, WEAPONS, entitySize } from '../shared/catalog.ts';
 import { BLOCKS, doorBox } from '../shared/map.ts';
-import { direction, idleInput, movePlayer, rayBox } from '../shared/movement.ts';
+import { direction, idleInput, movePlayer, normalizeTouchStick, rayBox } from '../shared/movement.ts';
 import { applyDelta } from '../shared/replication.ts';
 import type {
   Box,
@@ -78,6 +78,7 @@ const entityVisuals = new Map<string, THREE.Group>();
 const avatars = new Map<string, Avatar>();
 const keys = new Set<string>();
 const touchMode = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+if (touchMode) document.documentElement.classList.add('touch-device');
 const touchInput = { x: 0, y: 0, jump: false, sprint: false };
 let joystickPointer = -1, lookPointer = -1;
 let lookX = 0, lookY = 0, lastRenderedAt = 0;
@@ -155,14 +156,32 @@ function releaseControls(): void {
 }
 async function requestMobileLandscape(): Promise<void> {
   if (!touchMode) return;
-  try {
-    const root = document.documentElement as HTMLElement & { requestFullscreen?: () => Promise<void> };
-    if (!document.fullscreenElement && root.requestFullscreen) await root.requestFullscreen();
-    const orientation = screen.orientation as ScreenOrientation & { lock?: (orientation: string) => Promise<void> };
-    await orientation.lock?.('landscape');
-  } catch {
-    ui.notice('برای نمایش بهتر، گوشی را افقی نگه دارید.');
+
+  const root = document.documentElement as HTMLElement & {
+    requestFullscreen?: (options?: FullscreenOptions) => Promise<void>;
+  };
+  if (!document.fullscreenElement && document.fullscreenEnabled && root.requestFullscreen) {
+    try {
+      await root.requestFullscreen({ navigationUI: 'hide' });
+    } catch {
+      // Some mobile browsers block fullscreen; still try the orientation API below.
+    }
   }
+
+  const orientation = screen.orientation as
+    | (ScreenOrientation & { lock?: (value: string) => Promise<void> })
+    | undefined;
+  if (orientation?.lock) {
+    try {
+      await orientation.lock('landscape');
+      return;
+    } catch {
+      // Orientation lock can be disabled by the browser or device settings.
+    }
+  }
+
+  if (window.matchMedia('(orientation: portrait)').matches)
+    ui.notice('چرخش خودکار در مرورگر در دسترس نیست؛ چرخش خودکار گوشی را روشن کنید یا از کنترل‌های حالت عمودی استفاده کنید.');
 }
 ui.onResume = () => {
   lock();
@@ -744,66 +763,122 @@ if (touchMode) {
   const joystick = ui.el('touch-joystick');
   const stick = ui.el('touch-stick');
   const look = ui.el('touch-look');
-  const updateJoystick = (event: PointerEvent) => {
+
+  const updateJoystick = (clientX: number, clientY: number) => {
     const rect = joystick.getBoundingClientRect();
-    const radius = rect.width * 0.34;
-    const rawX = event.clientX - (rect.left + rect.width / 2);
-    const rawY = event.clientY - (rect.top + rect.height / 2);
-    const length = Math.hypot(rawX, rawY) || 1;
-    const magnitude = Math.min(1, length / radius);
-    const deadZone = 0.13;
-    const response = magnitude <= deadZone ? 0 : (magnitude - deadZone) / (1 - deadZone);
-    const dx = rawX / length * response * radius;
-    const dy = rawY / length * response * radius;
-    touchInput.x = dx / radius;
-    touchInput.y = dy / radius;
-    stick.style.setProperty('--stick-x', `${dx}px`);
-    stick.style.setProperty('--stick-y', `${dy}px`);
+    const radius = Math.max(1, Math.min(rect.width, rect.height) * 0.34);
+    const vector = normalizeTouchStick(
+      clientX - (rect.left + rect.width / 2),
+      clientY - (rect.top + rect.height / 2),
+      radius,
+    );
+    touchInput.x = vector.x;
+    touchInput.y = vector.y;
+    stick.style.setProperty('--stick-x', `${vector.offsetX}px`);
+    stick.style.setProperty('--stick-y', `${vector.offsetY}px`);
   };
-  const resetJoystick = () => {
+  const resetJoystick = (pointerId?: number) => {
+    if (pointerId !== undefined && pointerId !== joystickPointer) return;
     joystickPointer = -1;
     touchInput.x = touchInput.y = 0;
     stick.style.setProperty('--stick-x', '0px');
     stick.style.setProperty('--stick-y', '0px');
   };
-  joystick.addEventListener('pointerdown', (event) => {
-    if (!ui.playing || ui.menu || ui.chatOpen) return;
-    event.preventDefault();
-    joystickPointer = event.pointerId;
-    joystick.setPointerCapture(event.pointerId);
-    updateJoystick(event);
-  });
-  joystick.addEventListener('pointermove', (event) => {
-    if (event.pointerId === joystickPointer) updateJoystick(event);
-  });
-  joystick.addEventListener('pointerup', (event) => { if (event.pointerId === joystickPointer) resetJoystick(); });
-  joystick.addEventListener('pointercancel', resetJoystick);
-  look.addEventListener('pointerdown', (event) => {
-    if (!ui.playing || ui.menu || ui.chatOpen) return;
-    event.preventDefault();
-    lookPointer = event.pointerId;
-    lookX = event.clientX;
-    lookY = event.clientY;
-    look.setPointerCapture(event.pointerId);
-  });
-  look.addEventListener('pointermove', (event) => {
-    if (event.pointerId !== lookPointer || ui.menu || ui.chatOpen) return;
-    const dx = event.clientX - lookX, dy = event.clientY - lookY;
-    lookX = event.clientX;
-    lookY = event.clientY;
+  const updateLook = (clientX: number, clientY: number) => {
+    const dx = clientX - lookX;
+    const dy = clientY - lookY;
+    lookX = clientX;
+    lookY = clientY;
     yaw = (yaw - dx * 0.0045 * ui.settings.sensitivity) % (Math.PI * 2);
     pitch = THREE.MathUtils.clamp(pitch - dy * 0.0045 * ui.settings.sensitivity, -1.35, 1.35);
-  });
-  const stopLook = (event: PointerEvent) => { if (event.pointerId === lookPointer) lookPointer = -1; };
-  look.addEventListener('pointerup', stopLook);
-  look.addEventListener('pointercancel', stopLook);
+  };
+  const stopLook = (pointerId?: number) => {
+    if (pointerId !== undefined && pointerId !== lookPointer) return;
+    lookPointer = -1;
+  };
+
+  if ('PointerEvent' in window) {
+    joystick.addEventListener('pointerdown', (event: PointerEvent) => {
+      if (!ui.playing || ui.menu || ui.chatOpen || event.pointerType === 'mouse') return;
+      event.preventDefault();
+      joystickPointer = event.pointerId;
+      try { joystick.setPointerCapture(event.pointerId); } catch { /* Window listeners remain as fallback. */ }
+      updateJoystick(event.clientX, event.clientY);
+    });
+    look.addEventListener('pointerdown', (event: PointerEvent) => {
+      if (!ui.playing || ui.menu || ui.chatOpen || event.pointerType === 'mouse') return;
+      event.preventDefault();
+      lookPointer = event.pointerId;
+      lookX = event.clientX;
+      lookY = event.clientY;
+      try { look.setPointerCapture(event.pointerId); } catch { /* Window listeners remain as fallback. */ }
+    });
+    window.addEventListener('pointermove', (event: PointerEvent) => {
+      if (event.pointerId === joystickPointer) {
+        event.preventDefault();
+        updateJoystick(event.clientX, event.clientY);
+      }
+      if (event.pointerId === lookPointer && !ui.menu && !ui.chatOpen) {
+        event.preventDefault();
+        updateLook(event.clientX, event.clientY);
+      }
+    }, { passive: false });
+    window.addEventListener('pointerup', (event: PointerEvent) => {
+      resetJoystick(event.pointerId);
+      stopLook(event.pointerId);
+    });
+    window.addEventListener('pointercancel', (event: PointerEvent) => {
+      resetJoystick(event.pointerId);
+      stopLook(event.pointerId);
+    });
+    joystick.addEventListener('lostpointercapture', (event: PointerEvent) => resetJoystick(event.pointerId));
+    look.addEventListener('lostpointercapture', (event: PointerEvent) => stopLook(event.pointerId));
+  } else {
+    let joystickTouch = -1;
+    let lookTouch = -1;
+    const findTouch = (touches: TouchList, identifier: number) =>
+      Array.from(touches).find((touch) => touch.identifier === identifier);
+    joystick.addEventListener('touchstart', (event: TouchEvent) => {
+      if (!ui.playing || ui.menu || ui.chatOpen || joystickTouch !== -1) return;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      event.preventDefault();
+      joystickTouch = touch.identifier;
+      updateJoystick(touch.clientX, touch.clientY);
+    }, { passive: false });
+    look.addEventListener('touchstart', (event: TouchEvent) => {
+      if (!ui.playing || ui.menu || ui.chatOpen || lookTouch !== -1) return;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      event.preventDefault();
+      lookTouch = touch.identifier;
+      lookX = touch.clientX;
+      lookY = touch.clientY;
+    }, { passive: false });
+    window.addEventListener('touchmove', (event: TouchEvent) => {
+      const move = findTouch(event.touches, joystickTouch);
+      if (move) { event.preventDefault(); updateJoystick(move.clientX, move.clientY); }
+      const view = findTouch(event.touches, lookTouch);
+      if (view && !ui.menu && !ui.chatOpen) { event.preventDefault(); updateLook(view.clientX, view.clientY); }
+    }, { passive: false });
+    const finishTouch = (event: TouchEvent) => {
+      for (const touch of Array.from(event.changedTouches)) {
+        if (touch.identifier === joystickTouch) { joystickTouch = -1; resetJoystick(); }
+        if (touch.identifier === lookTouch) { lookTouch = -1; stopLook(); }
+      }
+    };
+    window.addEventListener('touchend', finishTouch);
+    window.addEventListener('touchcancel', finishTouch);
+  }
+
+  ui.el('touch-rotate').addEventListener('click', () => { void requestMobileLandscape(); });
   const bindHold = (id: string, start: () => void, stop: () => void) => {
     const button = ui.el(id);
-    button.addEventListener('pointerdown', (event) => {
+    button.addEventListener('pointerdown', (event: PointerEvent) => {
       if (!ui.playing || event.pointerType === 'mouse') return;
       event.preventDefault();
       event.stopPropagation();
-      button.setPointerCapture(event.pointerId);
+      try { button.setPointerCapture(event.pointerId); } catch { /* Ignore unsupported capture. */ }
       start();
     });
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'])
@@ -817,7 +892,7 @@ if (touchMode) {
     nextFire = performance.now() + WEAPONS[me.weapon].delay;
     action('primary');
   }, () => { mouseDown = false; });
-  ui.el('touch-use').addEventListener('pointerdown', (event) => {
+  ui.el('touch-use').addEventListener('pointerdown', (event: PointerEvent) => {
     if (!ui.playing || !me || event.pointerType === 'mouse') return;
     event.preventDefault(); event.stopPropagation();
     const target = aim();
@@ -825,11 +900,11 @@ if (touchMode) {
       ui.open('context', target);
     else if (target) action('interact', target.id);
   });
-  ui.el('touch-reload').addEventListener('pointerdown', (event) => {
+  ui.el('touch-reload').addEventListener('pointerdown', (event: PointerEvent) => {
     if (!ui.playing || !me || event.pointerType === 'mouse') return;
     event.preventDefault(); event.stopPropagation(); action('reload');
   });
-  ui.el('touch-weapon').addEventListener('pointerdown', (event) => {
+  ui.el('touch-weapon').addEventListener('pointerdown', (event: PointerEvent) => {
     if (!ui.playing || !me || event.pointerType === 'mouse') return;
     event.preventDefault(); event.stopPropagation();
     const index = me.weapons.indexOf(me.weapon);
