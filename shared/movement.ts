@@ -12,6 +12,29 @@ export const idleInput = (): Input => ({
   sprint: false,
   crouch: false,
 });
+
+export function normalizeTouchStick(
+  rawX: number,
+  rawY: number,
+  radius: number,
+  deadZone = 0.13,
+): { x: number; y: number; offsetX: number; offsetY: number } {
+  const safeRadius = Math.max(1, radius);
+  const x = rawX / safeRadius;
+  const y = rawY / safeRadius;
+  const magnitude = Math.hypot(x, y);
+  const clamped = Math.min(1, magnitude);
+  const response = clamped <= deadZone ? 0 : (clamped - deadZone) / (1 - deadZone);
+  const scale = magnitude > 0 ? response / magnitude : 0;
+  const outputX = x * scale;
+  const outputY = y * scale;
+  return {
+    x: outputX,
+    y: outputY,
+    offsetX: outputX * safeRadius,
+    offsetY: outputY * safeRadius,
+  };
+}
 export function overlaps(p: Vec3, b: Box, height: number, radius = PLAYER_RADIUS): boolean {
   return (
     p.x + radius > b.x - b.w / 2 &&
