@@ -730,8 +730,11 @@ if (touchMode) {
     const rawX = event.clientX - (rect.left + rect.width / 2);
     const rawY = event.clientY - (rect.top + rect.height / 2);
     const length = Math.hypot(rawX, rawY) || 1;
-    const scale = Math.min(1, radius / length);
-    const dx = rawX * scale, dy = rawY * scale;
+    const magnitude = Math.min(1, length / radius);
+    const deadZone = 0.13;
+    const response = magnitude <= deadZone ? 0 : (magnitude - deadZone) / (1 - deadZone);
+    const dx = rawX / length * response * radius;
+    const dy = rawY / length * response * radius;
     touchInput.x = dx / radius;
     touchInput.y = dy / radius;
     stick.style.setProperty('--stick-x', `${dx}px`);

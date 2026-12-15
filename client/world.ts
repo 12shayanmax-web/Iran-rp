@@ -1097,17 +1097,10 @@ export class City {
           new THREE.LineBasicMaterial({ color: '#51564c' }),
         ),
       );
-    // Desktop uses the supplied optimized GLB vehicles. Phones keep the tiny procedural cars.
-    if (this.mobileMode) {
-      this.car(-10, -20, '#596b66', 0);
-      this.car(11.5, 38, '#8e8470', Math.PI);
-      this.car(8.5, -29, '#46545c', Math.PI / 2);
-    } else {
-      this.loadVehicle('/models/vehicle-a.glb.gz', -10, -20, 0, 2.15, () => this.car(-10, -20, '#596b66', 0));
-      this.loadVehicle('/models/vehicle-b.glb.gz', 11.5, 38, Math.PI, 2.15, () => this.car(11.5, 38, '#8e8470', Math.PI));
-      this.car(8.5, -29, '#46545c', Math.PI / 2);
-      this.loadVehicle('/models/roadster-bicycle.glb.gz', -13.5, 16, Math.PI / 2, 1, undefined);
-    }
+    // Static scenery cars remain lightweight. Supplied GLB car models are reserved for NPC-driven vehicles.
+    this.car(-10, -20, '#596b66', 0);
+    this.car(11.5, 38, '#8e8470', Math.PI);
+    this.car(8.5, -29, '#46545c', Math.PI / 2);
     this.sign('UNION DISTRICT', 0, 4.6, 69, 12, 1.15, '#485a57', Math.PI, 'bold 72px Georgia');
     for (const x of [-6.4, 6.4]) this.box(x, 2.4, 69.2, 0.4, 4.8, 0.4, 'metal');
   }
