@@ -22,7 +22,7 @@ import { ProximityVoice } from './voice.ts';
 import { UI, type AimTarget } from './ui.ts';
 import { EYE_HEIGHT, JOBS, PROPS, PROTOCOL, TICK_RATE, WEAPONS, entitySize } from '../shared/catalog.ts';
 import { BLOCKS, doorBox } from '../shared/map.ts';
-import { direction, idleInput, movePlayer, normalizeTouchStick, rayBox } from '../shared/movement.ts';
+import { direction, idleInput, movePlayer, normalizeTouchStick, rotateTouchCamera, rayBox } from '../shared/movement.ts';
 import { applyDelta } from '../shared/replication.ts';
 import type {
   Box,
@@ -790,8 +790,9 @@ if (touchMode) {
     const dy = clientY - lookY;
     lookX = clientX;
     lookY = clientY;
-    yaw = (yaw - dx * 0.0045 * ui.settings.sensitivity) % (Math.PI * 2);
-    pitch = THREE.MathUtils.clamp(pitch - dy * 0.0045 * ui.settings.sensitivity, -1.35, 1.35);
+    const rotation = rotateTouchCamera(yaw, pitch, dx, dy, ui.settings.sensitivity);
+    yaw = rotation.yaw;
+    pitch = rotation.pitch;
   };
   const stopLook = (pointerId?: number) => {
     if (pointerId !== undefined && pointerId !== lookPointer) return;
